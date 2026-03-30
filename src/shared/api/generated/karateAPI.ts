@@ -2302,11 +2302,11 @@ export const usePostsControllerDeletePost = <TError = AxiosError<void>,
     }
 
 /**
- * @summary Like post
+ * @summary Toggle like on post (like/unlike)
  */
-export const postsControllerLikePost = (
+export const postsControllerToggleLike = (
     id: number, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<SuccessMessageDto>> => {
+ ): Promise<AxiosResponse<unknown>> => {
 
 
     return axiosInstance.post(
@@ -2316,11 +2316,11 @@ export const postsControllerLikePost = (
 
 
 
-export const getPostsControllerLikePostMutationOptions = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerLikePost>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof postsControllerLikePost>>, TError,{id: number}, TContext> => {
+export const getPostsControllerToggleLikeMutationOptions = <TError = AxiosError<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerToggleLike>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof postsControllerToggleLike>>, TError,{id: number}, TContext> => {
 
-const mutationKey = ['postsControllerLikePost'];
+const mutationKey = ['postsControllerToggleLike'];
 const {mutation: mutationOptions, axios: axiosOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -2330,10 +2330,10 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postsControllerLikePost>>, {id: number}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postsControllerToggleLike>>, {id: number}> = (props) => {
           const {id} = props ?? {};
 
-          return  postsControllerLikePost(id,axiosOptions)
+          return  postsControllerToggleLike(id,axiosOptions)
         }
 
 
@@ -2343,82 +2343,22 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type PostsControllerLikePostMutationResult = NonNullable<Awaited<ReturnType<typeof postsControllerLikePost>>>
+    export type PostsControllerToggleLikeMutationResult = NonNullable<Awaited<ReturnType<typeof postsControllerToggleLike>>>
 
-    export type PostsControllerLikePostMutationError = AxiosError<void>
+    export type PostsControllerToggleLikeMutationError = AxiosError<void>
 
     /**
- * @summary Like post
+ * @summary Toggle like on post (like/unlike)
  */
-export const usePostsControllerLikePost = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerLikePost>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+export const usePostsControllerToggleLike = <TError = AxiosError<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerToggleLike>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof postsControllerLikePost>>,
+        Awaited<ReturnType<typeof postsControllerToggleLike>>,
         TError,
         {id: number},
         TContext
       > => {
-      return useMutation(getPostsControllerLikePostMutationOptions(options), queryClient);
-    }
-
-/**
- * @summary Unlike post
- */
-export const postsControllerUnlikePost = (
-    id: number, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<SuccessMessageDto>> => {
-
-
-    return axiosInstance.delete(
-      `/posts/${id}/like`,options
-    );
-  }
-
-
-
-export const getPostsControllerUnlikePostMutationOptions = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerUnlikePost>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof postsControllerUnlikePost>>, TError,{id: number}, TContext> => {
-
-const mutationKey = ['postsControllerUnlikePost'];
-const {mutation: mutationOptions, axios: axiosOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, axios: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postsControllerUnlikePost>>, {id: number}> = (props) => {
-          const {id} = props ?? {};
-
-          return  postsControllerUnlikePost(id,axiosOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PostsControllerUnlikePostMutationResult = NonNullable<Awaited<ReturnType<typeof postsControllerUnlikePost>>>
-
-    export type PostsControllerUnlikePostMutationError = AxiosError<void>
-
-    /**
- * @summary Unlike post
- */
-export const usePostsControllerUnlikePost = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerUnlikePost>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof postsControllerUnlikePost>>,
-        TError,
-        {id: number},
-        TContext
-      > => {
-      return useMutation(getPostsControllerUnlikePostMutationOptions(options), queryClient);
+      return useMutation(getPostsControllerToggleLikeMutationOptions(options), queryClient);
     }
 
 /**

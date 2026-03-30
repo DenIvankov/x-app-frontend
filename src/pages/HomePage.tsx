@@ -4,11 +4,9 @@ import Sidebar from "@/widgets/Sidebar/SideBar";
 import { IconPolaroid, IconX } from "@tabler/icons-react";
 import {
   getPostsControllerFindAllPostsQueryKey,
-  getPostsControllerFindPostByIdQueryKey,
   usePostsControllerDeletePost,
   usePostsControllerFindAllPosts,
-  usePostsControllerLikePost,
-  usePostsControllerUnlikePost,
+  usePostsControllerToggleLike,
   usePostsControllerUpdatePost,
   useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
@@ -80,7 +78,7 @@ function FeedSkeleton() {
 function HomePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data, isLoading, isError, refetch } = usePostsControllerFindAllPosts({
+  const { data, isLoading, isError } = usePostsControllerFindAllPosts({
     query: {
       refetchOnMount: "always",
       refetchOnWindowFocus: true,
@@ -88,8 +86,7 @@ function HomePage() {
   });
   const updatePostMutation = usePostsControllerUpdatePost();
   const deletePostMutation = usePostsControllerDeletePost();
-  const likePostMutation = usePostsControllerLikePost();
-  const unlikePostMutation = usePostsControllerUnlikePost();
+  const toggleLikeMutation = usePostsControllerToggleLike();
   const editFileInputRef = useRef<HTMLInputElement>(null);
   const { data: myProfileData } = useUserProfilesControllerGetMyProfile();
   const myUserId = myProfileData?.data.profile.user?.id;
@@ -300,22 +297,108 @@ function HomePage() {
   const handleLikeToggle = (post: ApiPost) => {
     if (likingPostIds[post.id]) return;
 
-    const current = resolveLikeState(post);
-    const nextLiked = !current.liked;
+    const currentLiked = resolveLikeState(post).liked;
+    const currentCount = resolveLikeState(post).count;
+    const nextLiked = !currentLiked;
+    const nextCount = currentCount + (nextLiked ? 1 : -1);
 
     setLikePending(post.id, true);
 
-    const mutation = nextLiked ? likePostMutation : unlikePostMutation;
-    mutation.mutate(
+    const queryKey = getPostsControllerFindAllPostsQueryKey();
+    const oldData = queryClient.getQueryData(queryKey);
+
+    // Optimistic update
+    queryClient.setQueryData(queryKey, (old: any) => {
+      if (!old) return old;
+      if (Array.isArray(old)) {
+        return old.map((p: any) =>
+          p.id === post.id
+            ? { ...p, currentUserLiked: nextLiked, likesCount: nextCount }
+            : p,
+        );
+      }
+      if (old?.data && Array.isArray(old.data)) {
+        return {
+          ...old,
+          data: old.data.map((p: any) =>
+            p.id === post.id
+              ? { ...p, currentUserLiked: nextLiked, likesCount: nextCount }
+              : p,
+          ),
+        };
+      }
+      if (old?.posts && Array.isArray(old.posts)) {
+        return {
+          ...old,
+          posts: old.posts.map((p: any) =>
+            p.id === post.id
+              ? { ...p, currentUserLiked: nextLiked, likesCount: nextCount }
+              : p,
+          ),
+        };
+      }
+      return old;
+    });
+
+    toggleLikeMutation.mutate(
       { id: post.id },
       {
-        onSettled: () => {
-          queryClient.invalidateQueries({
-            queryKey: getPostsControllerFindAllPostsQueryKey(),
-          });
-          queryClient.invalidateQueries({
-            queryKey: getPostsControllerFindPostByIdQueryKey(post.id),
-          });
+        onError: () => {
+          queryClient.setQueryData(queryKey, oldData);
+          setLikePending(post.id, false);
+        },
+        onSuccess: (response) => {
+          const responseData = response?.data as
+            | { liked?: boolean; likesCount?: number }
+            | undefined;
+          if (
+            responseData?.liked !== undefined &&
+            responseData?.likesCount !== undefined
+          ) {
+            queryClient.setQueryData(queryKey, (old: any) => {
+              if (!old) return old;
+              if (Array.isArray(old)) {
+                return old.map((p: any) =>
+                  p.id === post.id
+                    ? {
+                        ...p,
+                        currentUserLiked: responseData.liked,
+                        likesCount: responseData.likesCount,
+                      }
+                    : p,
+                );
+              }
+              if (old?.data && Array.isArray(old.data)) {
+                return {
+                  ...old,
+                  data: old.data.map((p: any) =>
+                    p.id === post.id
+                      ? {
+                          ...p,
+                          currentUserLiked: responseData.liked,
+                          likesCount: responseData.likesCount,
+                        }
+                      : p,
+                  ),
+                };
+              }
+              if (old?.posts && Array.isArray(old.posts)) {
+                return {
+                  ...old,
+                  posts: old.posts.map((p: any) =>
+                    p.id === post.id
+                      ? {
+                          ...p,
+                          currentUserLiked: responseData.liked,
+                          likesCount: responseData.likesCount,
+                        }
+                      : p,
+                  ),
+                };
+              }
+              return old;
+            });
+          }
           setLikePending(post.id, false);
         },
       },

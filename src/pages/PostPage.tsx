@@ -13,9 +13,8 @@ import {
   getPostsControllerFindPostByIdQueryKey,
   useCommentsControllerCreateComment,
   useCommentsControllerFindCommentsByPostId,
-  usePostsControllerLikePost,
-  usePostsControllerUnlikePost,
   usePostsControllerFindPostById,
+  usePostsControllerToggleLike,
   useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
 import type { Post as ApiPost } from "@/shared/api/model/post";
@@ -176,16 +175,13 @@ function PostPage() {
   const postId = Number(id);
   const isValidPostId = Number.isFinite(postId) && postId > 0;
 
-  const { data, isLoading, isError, refetch } = usePostsControllerFindPostById(
-    postId,
-    {
-      query: {
-        enabled: isValidPostId,
-        refetchOnMount: "always",
-        refetchOnWindowFocus: true,
-      },
+  const { data, isLoading, isError } = usePostsControllerFindPostById(postId, {
+    query: {
+      enabled: isValidPostId,
+      refetchOnMount: "always",
+      refetchOnWindowFocus: true,
     },
-  );
+  });
   const {
     data: commentsData,
     isLoading: commentsLoading,
@@ -198,8 +194,7 @@ function PostPage() {
     },
   });
   const createCommentMutation = useCommentsControllerCreateComment();
-  const likePostMutation = usePostsControllerLikePost();
-  const unlikePostMutation = usePostsControllerUnlikePost();
+  const toggleLikeMutation = usePostsControllerToggleLike();
   const { data: myProfileData } = useUserProfilesControllerGetMyProfile();
   const myAvatarUrl = resolveApiAssetUrl(myProfileData?.data.profile.avatar);
   const myUserId = myProfileData?.data.profile.user?.id;
@@ -259,22 +254,74 @@ function PostPage() {
   const handleLikeToggle = () => {
     if (!post || isLiking) return;
 
-    const current = effectiveLikeState;
-    const nextLiked = !current.liked;
+    const currentLiked = effectiveLikeState.liked;
+    const currentCount = effectiveLikeState.count;
+    const nextLiked = !currentLiked;
+    const nextCount = currentCount + (nextLiked ? 1 : -1);
 
     setIsLiking(true);
 
-    const mutation = nextLiked ? likePostMutation : unlikePostMutation;
-    mutation.mutate(
+    const queryKey = getPostsControllerFindPostByIdQueryKey(post.id);
+    const oldData = queryClient.getQueryData(queryKey);
+
+    // Optimistic update
+    queryClient.setQueryData(queryKey, (old: any) => {
+      if (!old?.data) return old;
+      const newData = { ...old };
+      const postEntity = newData.data.post || newData.data;
+      if (newData.data.post) {
+        newData.data.post = {
+          ...postEntity,
+          currentUserLiked: nextLiked,
+          likesCount: nextCount,
+        };
+      } else {
+        newData.data = {
+          ...postEntity,
+          currentUserLiked: nextLiked,
+          likesCount: nextCount,
+        };
+      }
+      return newData;
+    });
+
+    // Используем только POST (toggle), без DELETE
+    toggleLikeMutation.mutate(
       { id: post.id },
       {
-        onSettled: () => {
-          queryClient.invalidateQueries({
-            queryKey: getPostsControllerFindAllPostsQueryKey(),
-          });
-          queryClient.invalidateQueries({
-            queryKey: getPostsControllerFindPostByIdQueryKey(post.id),
-          });
+        onError: () => {
+          queryClient.setQueryData(queryKey, oldData);
+          setIsLiking(false);
+        },
+        onSuccess: (response) => {
+          // Backend возвращает { liked, likesCount } — используем эти данные
+          const responseData = response?.data as
+            | { liked?: boolean; likesCount?: number }
+            | undefined;
+          if (
+            responseData?.liked !== undefined &&
+            responseData?.likesCount !== undefined
+          ) {
+            queryClient.setQueryData(queryKey, (old: any) => {
+              if (!old?.data) return old;
+              const newData = { ...old };
+              const postEntity = newData.data.post || newData.data;
+              if (newData.data.post) {
+                newData.data.post = {
+                  ...postEntity,
+                  currentUserLiked: responseData.liked,
+                  likesCount: responseData.likesCount,
+                };
+              } else {
+                newData.data = {
+                  ...postEntity,
+                  currentUserLiked: responseData.liked,
+                  likesCount: responseData.likesCount,
+                };
+              }
+              return newData;
+            });
+          }
           setIsLiking(false);
         },
       },

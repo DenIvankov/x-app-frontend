@@ -38,10 +38,9 @@ axiosInstance.interceptors.request.use((config) => {
   if (token) {
     config.headers = config.headers || {};
     config.headers.Authorization = `Bearer ${token}`;
+  } else {
+    console.warn("[axios] No token found for request:", config.url);
   }
-  // mobileDebugLog(
-  //   `HTTP ${String(config.method || "GET").toUpperCase()} ${config.baseURL || ""}${config.url || ""}`,
-  // );
 
   return config;
 });
