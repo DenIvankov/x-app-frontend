@@ -1,8 +1,11 @@
 import { Search, Suggestions, Trends } from "@/widgets/RightPanel";
 import { ProfileHeader } from "@/widgets/Profile";
 import Sidebar from "@/widgets/Sidebar/SideBar";
+import { useParams } from "react-router";
 
 function ProfilePage() {
+  const { id } = useParams();
+
   return (
     <div className="min-h-screen theme-surface flex justify-center transition-colors">
       <div className="w-full max-w-[1265px] flex justify-center xl:justify-start">
@@ -17,11 +20,11 @@ function ProfilePage() {
                 max-w-[600px]
               "
         >
-          <ProfileHeader />
+          <ProfileHeader userId={id} />
         </div>
         <div
           className="
-                  hidden lg:block
+                  hidden xl:block
                   w-[350px]
                   pl-6 pr-2
                 "

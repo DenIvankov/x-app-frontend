@@ -1,22 +1,18 @@
-import { defineConfig } from "orval";
-
-export default defineConfig({
+// orval.config.ts
+module.exports = {
   api: {
-    input: {
-      target: "http://localhost:3000/api/docs-json",
-    },
+    input: "http://localhost:3000/api/docs-json",
     output: {
-      mode: "tags-split",
-      target: "src/shared/api/generated/endpoints.ts",
-      schemas: "src/shared/api/generated/models",
-      client: "fetch",
-      clean: true,
-      prettier: false,
-      override: {
-        fetch: {
-          includeHttpResponseReturnType: false,
-        },
+      target: "./src/shared/api/generated/karateAPI.ts",
+      client: "react-query",
+      httpClient: "axios",
+      schemas: "./src/shared/api/model",
+      mock: false,
+    },
+    hooks: {
+      after: {
+        all: ["node scripts/fix-axios-import.js"],
       },
     },
   },
-});
+};

@@ -2,26 +2,149 @@ import { Post, TopBar } from "@/widgets/Feed";
 import {
   IconArrowLeft,
   IconCalendarEvent,
-  IconSearch,
+  IconLocation,
 } from "@tabler/icons-react";
+import { useDisclosure } from "@mantine/hooks";
+import { useMemo } from "react";
+import { EditProfileModal, type ProfileFormData } from "../EditProfileModal";
+import { AvatarModal } from "../AvatarModal";
+import {
+  useUserProfilesControllerGetMyProfile,
+  useUserProfilesControllerGetProfile,
+  useUserProfilesControllerCreateProfile,
+  getUserProfilesControllerGetMyProfileQueryKey,
+} from "@/shared/api/generated/karateAPI";
+import { decodeJwt } from "@/shared/lib/decodeJwt";
+import { authService } from "@/app/api/authService";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
 
 interface ProfileHeaderProps {
-  name?: string;
-  handle?: string;
+  userId?: string;
   postsCount?: number;
-  joinedText?: string;
   followingCount?: number;
   followersCount?: number;
 }
 
 export function ProfileHeader({
-  name = "Имя Фамилия",
-  handle = "@Denis71154",
+  userId,
   postsCount = 0,
-  joinedText = "Joined September 2025",
   followingCount = 1,
   followersCount = 0,
 }: ProfileHeaderProps) {
+  const navigate = useNavigate();
+  const [opened, { open, close }] = useDisclosure(false);
+  const [avatarOpened, { open: openAvatar, close: closeAvatar }] =
+    useDisclosure(false);
+  const queryClient = useQueryClient();
+
+  const { data: myProfileData } = useUserProfilesControllerGetMyProfile({
+    query: { enabled: true },
+  });
+
+  const currentUserId = myProfileData?.data.profile.user?.id;
+  const viewedUserId = userId ? Number(userId) : undefined;
+  const isOwnProfile =
+    !userId || (Number.isFinite(viewedUserId) && viewedUserId === currentUserId);
+
+  const { data: userProfileData } = useUserProfilesControllerGetProfile(
+    userId ?? "",
+    {
+      query: { enabled: !isOwnProfile },
+    },
+  );
+
+  const createProfileMutation = useUserProfilesControllerCreateProfile();
+
+  const profile = (isOwnProfile ? myProfileData : userProfileData)?.data.profile;
+
+  const avatarUrl = resolveApiAssetUrl(profile?.avatar);
+  const bannerUrl = resolveApiAssetUrl(profile?.background);
+
+  const decodedToken = useMemo(() => {
+    const token = authService.getToken();
+    return token ? decodeJwt(token) : null;
+  }, []);
+
+  const name = useMemo(() => {
+    const firstName = profile?.first_name || "";
+    const lastName = profile?.last_name || "";
+
+    if (firstName || lastName) {
+      return `${firstName} ${lastName}`.trim();
+    }
+
+    return profile?.user?.name || decodedToken?.name || "Username";
+  }, [profile, decodedToken]);
+
+  const handle = profile?.user?.email || "@unknown";
+
+  const joinedDate = useMemo(() => {
+    const createdAt = profile?.user?.created_at;
+    if (!createdAt) return null;
+
+    try {
+      const date = new Date(createdAt);
+      const month = date.toLocaleString("en", { month: "long" });
+      const year = date.getFullYear();
+      return `Joined ${month} ${year}`;
+    } catch {
+      return null;
+    }
+  }, [profile?.user?.created_at]);
+
+  const handleEditProfile = (data: ProfileFormData) => {
+    if (!isOwnProfile) return;
+
+    const formData = new FormData();
+
+    if (data.firstName) formData.append("first_name", data.firstName);
+    if (data.lastName) formData.append("last_name", data.lastName);
+    if (data.bio) formData.append("bio", data.bio);
+    if (data.location) formData.append("location", data.location);
+    if (data.website) formData.append("website", data.website);
+    if (data.birthDate) {
+      formData.append("birth_date", new Date(data.birthDate).toISOString());
+    }
+
+    if (data.avatar) formData.append("avatar", data.avatar);
+    if (data.banner) formData.append("background", data.banner);
+
+    createProfileMutation.mutate(
+      {
+        data: formData as any,
+      },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({
+            queryKey: getUserProfilesControllerGetMyProfileQueryKey(),
+          });
+          close();
+        },
+      },
+    );
+  };
+
+  const defaultValues: Partial<ProfileFormData> = {
+    firstName: profile?.first_name || "",
+    lastName: profile?.last_name || "",
+    bio: profile?.bio || "",
+    location: profile?.location || "",
+    website: profile?.website || "",
+    birthDate: profile?.birth_date || "",
+  };
+
+  const isLoading = createProfileMutation.isPending;
+
+  const handleBackClick = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    navigate("/Home");
+  };
+
   return (
     <section className="theme-surface">
       <div className="sticky top-0 z-10 border-b x-divider bg-white/70 backdrop-blur-md dark:bg-neutral-900/70">
@@ -31,6 +154,7 @@ export function ProfileHeader({
               type="button"
               className="h-9 w-9 rounded-full transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
               aria-label="Back"
+              onClick={handleBackClick}
             >
               <IconArrowLeft size={20} stroke={2} className="mx-auto" />
             </button>
@@ -44,18 +168,45 @@ export function ProfileHeader({
         </div>
       </div>
 
-      <div className="h-[200px] bg-[#cfd9de] dark:bg-neutral-700" />
+      {bannerUrl ? (
+        <div
+          className="h-[200px] w-full bg-cover bg-center"
+          style={{ backgroundImage: `url(${bannerUrl})` }}
+        />
+      ) : (
+        <div className="h-[200px] w-full bg-[#cfd9de] dark:bg-neutral-700" />
+      )}
 
       <div className="px-4 pb-4">
         <div className="flex items-start justify-between">
-          <div className="-mt-[68px] h-[134px] w-[134px] rounded-full border-4 border-white bg-[#c21869] hover:bg-[#6c133d] dark:border-neutral-900" />
-          <button
-            type="button"
-            className="mt-3 h-9 rounded-full border border-[#cfd9de] px-4 text-[17px] leading-5 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            style={{ fontWeight: "600" }}
-          >
-            Edit profile
-          </button>
+          {avatarUrl ? (
+            <button
+              type="button"
+              className="-mt-[68px] h-[134px] w-[134px] rounded-full border-4 border-white dark:border-neutral-900 overflow-hidden hover:opacity-90 transition-opacity cursor-pointer p-0"
+              style={{
+                backgroundImage: `url(${avatarUrl})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }}
+              onClick={openAvatar}
+            />
+          ) : (
+            <div className="-mt-[68px] h-[134px] w-[134px] rounded-full border-4 border-white dark:border-neutral-900 bg-[#c21869] flex items-center justify-center">
+              <span className="text-white text-4xl font-bold">
+                {name.charAt(0).toUpperCase()}
+              </span>
+            </div>
+          )}
+
+          {isOwnProfile && (
+            <button
+              type="button"
+              className="mt-3 h-9 rounded-full border border-[#cfd9de] px-4 text-[17px] leading-5 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800 font-semibold"
+              onClick={open}
+            >
+              Edit profile
+            </button>
+          )}
         </div>
 
         <div className="mt-3">
@@ -67,66 +218,77 @@ export function ProfileHeader({
           </p>
         </div>
 
-        <div className="mt-3 flex items-center gap-2 text-gray-600 dark:text-neutral-400">
-          <IconCalendarEvent size={18} stroke={2} />
-          <button
-            className="text-md leading-6 hover:underline
-      hover:underline-offset-2
-      hover:decoration-1"
-          >
-            {joinedText}
-          </button>
-        </div>
+        {profile?.bio && (
+          <div className="mt-3 text-gray-900 dark:text-white">{profile.bio}</div>
+        )}
+
+        {(profile?.location || joinedDate) && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-gray-600 dark:text-neutral-400">
+            {profile?.location && (
+              <div className="flex items-center gap-1">
+                <IconLocation size={18} stroke={2} />
+                <span className="text-md leading-6">{profile.location}</span>
+              </div>
+            )}
+            {joinedDate && (
+              <div className="flex items-center gap-1">
+                <IconCalendarEvent size={18} stroke={2} />
+                <span className="text-md leading-6">{joinedDate}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-3 flex items-center gap-5 text-md leading-6">
-          <button
-            className="hover:underline
-      hover:underline-offset-2
-      hover:decoration-1"
-          >
+          <button className="hover:underline hover:underline-offset-2 hover:decoration-1">
             <span className="font-semibold text-black dark:text-white">
               {followingCount}
             </span>{" "}
-            <span className="text-[#536471] dark:text-neutral-400">
-              Following
-            </span>
+            <span className="text-[#536471] dark:text-neutral-400">Following</span>
           </button>
-          <button
-            className="hover:underline
-      hover:underline-offset-2
-      hover:decoration-1
-    "
-          >
+          <button className="hover:underline hover:underline-offset-2 hover:decoration-1">
             <span className="font-semibold text-black dark:text-white">
               {followersCount}
             </span>{" "}
-            <span
-              className="text-[#536471] dark:text-neutral-400 
-    "
-            >
-              Followers
-            </span>
+            <span className="text-[#536471] dark:text-neutral-400">Followers</span>
           </button>
         </div>
       </div>
+
       <div>
         <TopBar
-          tabs={[
-            "Posts",
-            "Replies",
-            "Highlights",
-            "Articles",
-            "Media",
-            "Likes",
-          ]}
+          tabs={["Posts", "Replies", "Highlights", "Articles", "Media", "Likes"]}
+          stretchTabs={false}
+          scrollOnOverflow
+          hideOnScroll={false}
         />
       </div>
+
       <Post />
       <Post />
       <Post />
       <Post />
       <Post />
       <Post />
+
+      {isOwnProfile && (
+        <EditProfileModal
+          opened={opened}
+          onClose={close}
+          onSubmit={handleEditProfile}
+          defaultValues={defaultValues}
+          isLoading={isLoading}
+          avatarUrl={avatarUrl}
+          bannerUrl={bannerUrl}
+        />
+      )}
+
+      <AvatarModal
+        opened={avatarOpened}
+        onClose={closeAvatar}
+        avatarUrl={avatarUrl}
+        name={name}
+      />
     </section>
   );
 }

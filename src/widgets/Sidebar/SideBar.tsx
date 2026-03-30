@@ -6,6 +6,7 @@ import {
   IconBrandX,
   IconHome,
   IconHomeFilled,
+  IconLogout,
   IconMail,
   IconMailFilled,
   IconSearch,
@@ -15,7 +16,7 @@ import {
 } from "@tabler/icons-react";
 import { cloneElement, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-
+import { authStore } from "../../app/store/authStore";
 import { ThemeToggle } from "../../shared/theme/ThemeToggle";
 
 type SidebarProps = Record<string, never>;
@@ -23,6 +24,7 @@ type SidebarProps = Record<string, never>;
 export default function Sidebar({}: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const logout = authStore((s) => s.logout);
   const iconSize = 28;
   const [isMobileBarTransparent, setIsMobileBarTransparent] = useState(false);
 
@@ -101,14 +103,17 @@ export default function Sidebar({}: SidebarProps) {
     <>
       <div
         className="
-          hidden sm:flex
+          hidden lg:flex
           flex-col
           w-[68px] xl:w-[275px]
           px-2 xl:px-4
           sticky top-0 h-screen
         "
       >
-        <div className="mt-1 flex h-14 w-14 items-center justify-center rounded-full p-3 hover:bg-neutral-100">
+        <div
+          className="mt-1 flex h-14 w-14 items-center justify-center rounded-full p-3 hover:bg-neutral-100 cursor-pointer"
+          onClick={() => navigate("/Home")}
+        >
           <IconBrandX stroke={1.2} className="text-current" size={34} />
         </div>
 
@@ -144,6 +149,28 @@ export default function Sidebar({}: SidebarProps) {
               </span>
             </div>
           ))}
+
+          <div
+            className="
+              flex items-center gap-4
+              x-hover-row
+              rounded-full
+              px-3 py-3
+              cursor-pointer
+              text-red-500
+            "
+            onClick={() => {
+              logout();
+              navigate("/login");
+            }}
+          >
+            <span>
+              <IconLogout stroke={1.5} size={iconSize} />
+            </span>
+            <span className="hidden xl:inline text-xl leading-6 font-normal">
+              Logout
+            </span>
+          </div>
         </nav>
 
         <button className="x-button-post">
@@ -154,20 +181,22 @@ export default function Sidebar({}: SidebarProps) {
       </div>
 
       <nav
-        className={`fixed bottom-0 left-0 right-0 z-40 border-t x-divider  transition-colors duration-300 sm:hidden ${
+        className={`fixed bottom-0 left-0 right-0 z-40 border-t x-divider  transition-colors duration-300 lg:hidden ${
           isMobileBarTransparent
             ? "bg-white/15 dark:bg-neutral-900/55"
             : "bg-white/95 dark:bg-neutral-900/95"
         }`}
       >
         <div className="flex items-center justify-around px-2 py-2">
-          {navBar.slice(0, 5).map((item) => (
+          {navBar.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-label={item.name}
               onClick={() => navigate(item.path)}
-              className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className={`flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,opacity] duration-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
+                isMobileBarTransparent ? "opacity-25" : "opacity-100"
+              }`}
             >
               {cloneElement(
                 location.pathname === item.path ? item.icon_active : item.icon,

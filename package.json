@@ -8,8 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "api:generate": "orval --config ./orval.config.ts",
-    "api:generate:watch": "orval --config ./orval.config.ts --watch"
+    "generate:api": "orval && node scripts/fix-axios-import.js"
   },
   "dependencies": {
     "@mantine/carousel": "^8.3.18",
@@ -21,14 +20,18 @@
     "@tabler/core": "^1.4.0",
     "@tabler/icons": "^3.40.0",
     "@tailwindcss/vite": "^4.2.2",
+    "@tanstack/react-query": "^5.95.2",
+    "axios": "^1.13.6",
     "embla-carousel": "^8.6.0",
     "embla-carousel-react": "^8.6.0",
     "modern-css-reset": "^1.4.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "react-hook-form": "^7.72.0",
     "react-router": "^7.13.2",
     "tailwindcss": "^4.2.2",
-    "vite-plugin-svgr": "^4.5.0"
+    "vite-plugin-svgr": "^4.5.0",
+    "zustand": "^5.0.12"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

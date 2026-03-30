@@ -12,4 +12,14 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+
+  server: {
+    proxy: {
+      "/users": "http://localhost:3000",
+      "/auth": "http://localhost:3000",
+      "/follower": "http://localhost:3000",
+      "/profiles": "http://localhost:3000",
+      "/uploads": "http://localhost:3000",
+    },
+  },
 });
