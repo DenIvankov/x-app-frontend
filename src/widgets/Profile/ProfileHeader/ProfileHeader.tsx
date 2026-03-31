@@ -3,15 +3,19 @@ import {
   IconArrowLeft,
   IconCalendarEvent,
   IconLocation,
+  IconLogout,
 } from "@tabler/icons-react";
 import { useDisclosure } from "@mantine/hooks";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EditProfileModal, type ProfileFormData } from "../EditProfileModal";
 import { AvatarModal } from "../AvatarModal";
 import {
+  useFollowerControllerGetFollowers,
+  useFollowerControllerGetFollowing,
   useUserProfilesControllerGetMyProfile,
   useUserProfilesControllerGetProfile,
   useUserProfilesControllerCreateProfile,
+  usePostsControllerFindPostsByAuthorId,
   getUserProfilesControllerGetMyProfileQueryKey,
 } from "@/shared/api/generated/karateAPI";
 import { decodeJwt } from "@/shared/lib/decodeJwt";
@@ -19,6 +23,8 @@ import { authService } from "@/app/api/authService";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
+import { authStore } from "@/app/store/authStore";
+import { followUser, getIsFollowing, unfollowUser } from "@/shared/api/followApi";
 
 interface ProfileHeaderProps {
   userId?: string;
@@ -30,14 +36,17 @@ interface ProfileHeaderProps {
 export function ProfileHeader({
   userId,
   postsCount = 0,
-  followingCount = 1,
+  followingCount = 0,
   followersCount = 0,
 }: ProfileHeaderProps) {
   const navigate = useNavigate();
+  const logout = authStore((state) => state.logout);
   const [opened, { open, close }] = useDisclosure(false);
   const [avatarOpened, { open: openAvatar, close: closeAvatar }] =
     useDisclosure(false);
   const queryClient = useQueryClient();
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [isFollowLoading, setIsFollowLoading] = useState(false);
 
   const { data: myProfileData } = useUserProfilesControllerGetMyProfile({
     query: { enabled: true },
@@ -58,6 +67,67 @@ export function ProfileHeader({
   const createProfileMutation = useUserProfilesControllerCreateProfile();
 
   const profile = (isOwnProfile ? myProfileData : userProfileData)?.data.profile;
+  const profileUserId = Number(profile?.user?.id);
+
+  const { data: authorPostsData } = usePostsControllerFindPostsByAuthorId(
+    profileUserId || 0,
+    {
+      query: {
+        enabled: Number.isFinite(profileUserId) && profileUserId > 0,
+      },
+    },
+  );
+
+  const hasProfileUserId = Number.isFinite(profileUserId) && profileUserId > 0;
+
+  const { data: followersData } = useFollowerControllerGetFollowers(
+    profileUserId || 0,
+    {
+      query: {
+        enabled: hasProfileUserId,
+      },
+    },
+  );
+
+  const { data: followingData } = useFollowerControllerGetFollowing(
+    profileUserId || 0,
+    {
+      query: {
+        enabled: hasProfileUserId,
+      },
+    },
+  );
+
+  const resolvedPostsCount = useMemo(() => {
+    const payload = authorPostsData?.data as
+      | unknown[]
+      | { posts?: unknown[]; data?: unknown[] }
+      | undefined;
+
+    if (Array.isArray(payload)) return payload.length;
+    if (Array.isArray(payload?.posts)) return payload.posts.length;
+    if (Array.isArray(payload?.data)) return payload.data.length;
+
+    return postsCount;
+  }, [authorPostsData?.data, postsCount]);
+
+  const resolvedFollowersCount = useMemo(() => {
+    const payload = followersData?.data;
+
+    if (Array.isArray(payload?.users)) return payload.users.length;
+    if (typeof payload?.total === "number") return payload.total;
+
+    return followersCount;
+  }, [followersData?.data, followersCount]);
+
+  const resolvedFollowingCount = useMemo(() => {
+    const payload = followingData?.data;
+
+    if (Array.isArray(payload?.users)) return payload.users.length;
+    if (typeof payload?.total === "number") return payload.total;
+
+    return followingCount;
+  }, [followingData?.data, followingCount]);
 
   const avatarUrl = resolveApiAssetUrl(profile?.avatar);
   const bannerUrl = resolveApiAssetUrl(profile?.background);
@@ -145,6 +215,67 @@ export function ProfileHeader({
     navigate("/Home");
   };
 
+  const handleLogoutClick = () => {
+    logout();
+    navigate("/login");
+  };
+
+  const handleOpenFollowing = () => {
+    const basePath = isOwnProfile ? "/Profile" : `/Profile/${profileUserId}`;
+    navigate(`${basePath}/following`);
+  };
+
+  const handleOpenFollowers = () => {
+    const basePath = isOwnProfile ? "/Profile" : `/Profile/${profileUserId}`;
+    navigate(`${basePath}/followers`);
+  };
+
+  useEffect(() => {
+    if (isOwnProfile || !profileUserId) {
+      setIsFollowing(false);
+      return;
+    }
+
+    let isCancelled = false;
+
+    const loadFollowState = async () => {
+      try {
+        const nextState = await getIsFollowing(profileUserId);
+        if (!isCancelled) setIsFollowing(nextState);
+      } catch {
+        if (!isCancelled) setIsFollowing(false);
+      }
+    };
+
+    void loadFollowState();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isOwnProfile, profileUserId]);
+
+  const handleFollowToggle = async () => {
+    if (!profileUserId || isOwnProfile || isFollowLoading) return;
+
+    setIsFollowLoading(true);
+    const previous = isFollowing;
+    const optimistic = !previous;
+    setIsFollowing(optimistic);
+
+    try {
+      if (previous) {
+        await unfollowUser(profileUserId);
+      } else {
+        await followUser(profileUserId);
+      }
+      setIsFollowing(optimistic);
+    } catch {
+      setIsFollowing(previous);
+    } finally {
+      setIsFollowLoading(false);
+    }
+  };
+
   return (
     <section className="theme-surface">
       <div className="sticky top-0 z-10 border-b x-divider bg-white/70 backdrop-blur-md dark:bg-neutral-900/70">
@@ -161,10 +292,20 @@ export function ProfileHeader({
             <div>
               <h1 className="text-[20px] leading-6 font-bold">{name}</h1>
               <p className="text-[13px] leading-4 text-[#536471] dark:text-neutral-400">
-                {postsCount} posts
+                {resolvedPostsCount} posts
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            className="h-9 w-9 rounded-full transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800 text-red-500"
+            aria-label="Logout"
+            onClick={handleLogoutClick}
+            title="Logout"
+          >
+            <IconLogout size={20} stroke={1.8} className="mx-auto" />
+          </button>
         </div>
       </div>
 
@@ -198,13 +339,30 @@ export function ProfileHeader({
             </div>
           )}
 
-          {isOwnProfile && (
+          {isOwnProfile ? (
             <button
               type="button"
               className="mt-3 h-9 rounded-full border border-[#cfd9de] px-4 text-[17px] leading-5 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800 font-semibold"
               onClick={open}
             >
               Edit profile
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleFollowToggle}
+              disabled={isFollowLoading}
+              className={`mt-3 h-9 rounded-full px-4 text-[15px] font-semibold transition-colors disabled:cursor-not-allowed ${
+                isFollowing
+                  ? "border border-[#cfd9de] text-black hover:bg-neutral-100 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800"
+                  : "bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-300"
+              }`}
+            >
+              {isFollowLoading
+                ? "Loading..."
+                : isFollowing
+                  ? "Following"
+                  : "Follow"}
             </button>
           )}
         </div>
@@ -240,15 +398,23 @@ export function ProfileHeader({
         )}
 
         <div className="mt-3 flex items-center gap-5 text-md leading-6">
-          <button className="hover:underline hover:underline-offset-2 hover:decoration-1">
+          <button
+            type="button"
+            onClick={handleOpenFollowing}
+            className="hover:underline hover:underline-offset-2 hover:decoration-1"
+          >
             <span className="font-semibold text-black dark:text-white">
-              {followingCount}
+              {resolvedFollowingCount}
             </span>{" "}
             <span className="text-[#536471] dark:text-neutral-400">Following</span>
           </button>
-          <button className="hover:underline hover:underline-offset-2 hover:decoration-1">
+          <button
+            type="button"
+            onClick={handleOpenFollowers}
+            className="hover:underline hover:underline-offset-2 hover:decoration-1"
+          >
             <span className="font-semibold text-black dark:text-white">
-              {followersCount}
+              {resolvedFollowersCount}
             </span>{" "}
             <span className="text-[#536471] dark:text-neutral-400">Followers</span>
           </button>

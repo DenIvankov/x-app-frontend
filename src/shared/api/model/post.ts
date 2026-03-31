@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0
  */
 import type { Comment } from './comment';
+import type { PostFavorite } from './postFavorite';
 import type { PostLike } from './postLike';
 import type { PostMedia } from './postMedia';
 import type { User } from './user';
@@ -21,12 +22,17 @@ export interface Post {
   commentsCount: number;
   /** Likes count */
   likesCount: number;
+  /** Views count */
+  viewsCount: number;
   /** Whether current authorized user liked this post */
   currentUserLiked?: boolean;
+  /** Whether current authorized user favorited this post */
+  currentUserFavorited?: boolean;
   /** Created at */
   createdAt: string;
   user?: User;
   comments?: Comment[];
   likes?: PostLike[];
+  favorites?: PostFavorite[];
   media?: PostMedia[];
 }

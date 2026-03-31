@@ -1,6 +1,8 @@
 import type { Post as ApiPost } from "@/shared/api/model/post";
+import type { Comment as ApiComment } from "@/shared/api/model/comment";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
 import type { PostMediaItem } from "@/widgets/Feed/Post/Post";
+import type { PostCommentView } from "@/widgets/PostDetails";
 
 export function getPostAuthorName(post: ApiPost) {
   const profile = post.user?.profile;
@@ -32,7 +34,8 @@ export function parsePostMedia(post: ApiPost): PostMediaItem[] {
       const id = typeof entity.id === "number" ? entity.id : Number(entity.id);
       const type = entity.type === "video" ? "video" : "image";
       const url = resolveApiAssetUrl(entity.url) || "";
-      const mimeType = typeof entity.mimeType === "string" ? entity.mimeType : "";
+      const mimeType =
+        typeof entity.mimeType === "string" ? entity.mimeType : "";
       const size =
         typeof entity.size === "number"
           ? entity.size
@@ -47,116 +50,49 @@ export function parsePostMedia(post: ApiPost): PostMediaItem[] {
 }
 
 export function getPostCreatedAt(post: ApiPost) {
-  const entity = post as ApiPost & {
-    created_at?: unknown;
-    create_at?: unknown;
-    createdAt?: unknown;
-    post?: {
-      created_at?: unknown;
-      create_at?: unknown;
-      createdAt?: unknown;
-    };
-  };
-
-  const raw =
-    entity.created_at ??
-    entity.create_at ??
-    entity.createdAt ??
-    entity.post?.created_at ??
-    entity.post?.create_at ??
-    entity.post?.createdAt;
-
-  if (typeof raw === "number") {
-    return raw > 1e12
-      ? new Date(raw).toISOString()
-      : new Date(raw * 1000).toISOString();
+  if (post.createdAt) {
+    if (typeof post.createdAt === "number") {
+      return post.createdAt > 1e12
+        ? new Date(post.createdAt).toISOString()
+        : new Date(post.createdAt * 1000).toISOString();
+    }
+    return post.createdAt;
   }
-
-  return typeof raw === "string" && raw.trim().length > 0 ? raw : undefined;
+  return undefined;
 }
 
 export function getPostCommentsCount(post: ApiPost) {
-  const entity = post as ApiPost & {
-    commentsCount?: unknown;
-    comments_count?: unknown;
-    comments?: unknown;
-  };
-
-  const directCount =
-    typeof entity.commentsCount === "number"
-      ? entity.commentsCount
-      : typeof entity.comments_count === "number"
-        ? entity.comments_count
-        : typeof entity.commentsCount === "string"
-          ? Number(entity.commentsCount)
-          : typeof entity.comments_count === "string"
-            ? Number(entity.comments_count)
-            : undefined;
-
-  if (typeof directCount === "number" && Number.isFinite(directCount)) {
-    return Math.max(0, Math.floor(directCount));
+  if (typeof post.commentsCount === "number") {
+    return Math.max(0, Math.floor(post.commentsCount));
   }
-
-  const comments = entity.comments;
-  return Array.isArray(comments) ? comments.length : 0;
+  return Array.isArray(post.comments) ? post.comments.length : 0;
 }
 
 export function getPostLikesCount(post: ApiPost) {
-  const entity = post as ApiPost & {
-    likesCount?: unknown;
-    likes_count?: unknown;
-    likes?: unknown;
-  };
-
-  const directCount =
-    typeof entity.likesCount === "number"
-      ? entity.likesCount
-      : typeof entity.likes_count === "number"
-        ? entity.likes_count
-        : typeof entity.likesCount === "string"
-          ? Number(entity.likesCount)
-          : typeof entity.likes_count === "string"
-            ? Number(entity.likes_count)
-            : undefined;
-
-  if (typeof directCount === "number" && Number.isFinite(directCount)) {
-    return Math.max(0, Math.floor(directCount));
+  if (typeof post.likesCount === "number") {
+    return Math.max(0, Math.floor(post.likesCount));
   }
+  return Array.isArray(post.likes) ? post.likes.length : 0;
+}
 
-  const likes = entity.likes;
-  return Array.isArray(likes) ? likes.length : 0;
+export function getPostViewsCount(post: ApiPost) {
+  const withViews = post as ApiPost & { viewsCount?: unknown };
+  if (typeof withViews.viewsCount === "number") {
+    return Math.max(0, Math.floor(withViews.viewsCount));
+  }
+  return 0;
 }
 
 export function isPostLikedByUser(post: ApiPost, userId?: number) {
-  const entity = post as ApiPost & {
-    currentUserLiked?: unknown;
-    current_user_liked?: unknown;
-    isLiked?: unknown;
-    is_liked?: unknown;
-    liked?: unknown;
-    likes?: unknown;
-  };
-
-  const directFlag =
-    entity.currentUserLiked ??
-    entity.current_user_liked ??
-    entity.isLiked ??
-    entity.is_liked ??
-    entity.liked;
-
-  if (typeof directFlag === "boolean") return directFlag;
-  if (typeof directFlag === "number") return directFlag > 0;
-  if (typeof directFlag === "string") {
-    const normalized = directFlag.trim().toLowerCase();
-    if (["true", "1", "yes"].includes(normalized)) return true;
-    if (["false", "0", "no"].includes(normalized)) return false;
-  }
-
   if (!userId) return false;
 
-  if (!Array.isArray(entity.likes)) return false;
+  if (typeof post.currentUserLiked === "boolean") {
+    return post.currentUserLiked;
+  }
 
-  return entity.likes.some((likeItem) => {
+  if (!Array.isArray(post.likes)) return false;
+
+  return post.likes.some((likeItem) => {
     if (!likeItem || typeof likeItem !== "object") return false;
     const likeEntity = likeItem as {
       user?: { id?: number | string } | null;
@@ -164,7 +100,35 @@ export function isPostLikedByUser(post: ApiPost, userId?: number) {
     };
 
     const candidateId =
-      likeEntity.user?.id !== undefined ? Number(likeEntity.user.id) : Number(likeEntity.user_id);
+      likeEntity.user?.id !== undefined
+        ? Number(likeEntity.user.id)
+        : Number(likeEntity.user_id);
     return Number.isFinite(candidateId) && candidateId === userId;
   });
+}
+
+export function isPostFavorited(post: ApiPost) {
+  const withFavorite = post as ApiPost & { currentUserFavorited?: unknown };
+  return withFavorite.currentUserFavorited === true;
+}
+
+export function parseCommentView(comment: ApiComment): PostCommentView {
+  const firstName = comment.user?.profile?.first_name?.trim() || "";
+  const lastName = comment.user?.profile?.last_name?.trim() || "";
+  const authorName =
+    firstName || lastName
+      ? `${firstName} ${lastName}`.trim()
+      : comment.user?.name || "User";
+  const authorHandle = comment.user?.email
+    ? `@${comment.user.email.split("@")[0]}`
+    : "@user";
+
+  return {
+    id: comment.id,
+    content: comment.comment || "",
+    createdAt: comment.createdAt,
+    authorName,
+    authorHandle,
+    avatarUrl: resolveApiAssetUrl(comment.user?.profile?.avatar),
+  };
 }

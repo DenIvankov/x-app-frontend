@@ -1,19 +1,18 @@
-import {
-  IconPolaroid,
-  IconMoodSmile,
-  IconGif,
-  IconUser,
-  IconX,
-} from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useNavigate } from "react-router";
 import {
   getPostsControllerFindAllPostsQueryKey,
   usePostsControllerCreatePost,
   useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
-import { useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
+import {
+  IconMoodSmile,
+  IconPolaroid,
+  IconUser,
+  IconX,
+} from "@tabler/icons-react";
 
 const MAX_MEDIA_FILES = 4;
 const ACCEPTED_MEDIA_TYPES = [
@@ -24,7 +23,37 @@ const ACCEPTED_MEDIA_TYPES = [
   "video/webm",
   "video/quicktime",
 ];
-const QUICK_EMOJIS = ["😀", "😂", "😍", "🥹", "🔥", "👏", "👍", "🙏", "🎉", "🤝", "💯", "🚀"];
+const QUICK_EMOJIS = [
+  "😀",
+  "😂",
+  "😍",
+  "🥹",
+  "🔥",
+  "👏",
+  "👍",
+  "🙏",
+  "🎉",
+  "🤝",
+  "💯",
+  "🚀",
+];
+
+function createPostFormData(text: string, files: File[]) {
+  const trimmed = text.trim();
+  const safeContent = trimmed.length > 0 ? trimmed : " ";
+  const title =
+    trimmed.length > 0
+      ? trimmed.length > 60
+        ? `${trimmed.slice(0, 57)}...`
+        : trimmed
+      : "Media post";
+
+  const formData = new FormData();
+  formData.append("title", title);
+  formData.append("content", safeContent);
+  files.forEach((file) => formData.append("media", file));
+  return formData;
+}
 
 export function PostBox() {
   const [text, setText] = useState("");
@@ -64,7 +93,8 @@ export function PostBox() {
   useEffect(() => {
     const onDocumentClick = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (!emojiPickerRef.current || emojiPickerRef.current.contains(target)) return;
+      if (!emojiPickerRef.current || emojiPickerRef.current.contains(target))
+        return;
       setIsEmojiOpen(false);
     };
 
@@ -81,21 +111,9 @@ export function PostBox() {
   const handleCreatePost = () => {
     if (trimmedText.length === 0 && !hasMedia) return;
 
-    const safeContent = trimmedText.length > 0 ? trimmedText : " ";
-    const title =
-      trimmedText.length > 0
-        ? trimmedText.length > 60
-          ? `${trimmedText.slice(0, 57)}...`
-          : trimmedText
-        : "Media post";
-    const formData = new FormData();
-    formData.append("title", title);
-    formData.append("content", safeContent);
-    mediaFiles.forEach((file) => formData.append("media", file));
-
     createPostMutation.mutate(
       {
-        data: formData as any,
+        data: createPostFormData(text, mediaFiles) as any,
       },
       {
         onSuccess: () => {
@@ -121,7 +139,9 @@ export function PostBox() {
     const selected = Array.from(event.target.files ?? []);
     if (selected.length === 0) return;
 
-    const invalid = selected.find((file) => !ACCEPTED_MEDIA_TYPES.includes(file.type));
+    const invalid = selected.find(
+      (file) => !ACCEPTED_MEDIA_TYPES.includes(file.type),
+    );
     if (invalid) {
       setMediaError("Unsupported file type. Use jpg/png/webp/mp4/webm/mov.");
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -239,7 +259,9 @@ export function PostBox() {
           </div>
         )}
 
-        {mediaError && <p className="mt-2 text-sm text-red-500">{mediaError}</p>}
+        {mediaError && (
+          <p className="mt-2 text-sm text-red-500">{mediaError}</p>
+        )}
 
         <div className="flex justify-between items-center mt-2">
           <div className="relative" ref={emojiPickerRef}>
@@ -257,9 +279,7 @@ export function PostBox() {
             >
               <IconMoodSmile color="#1DA1F2" stroke={2} size={20} />
             </button>
-            <button type="button" className="x-button-tool">
-              <IconGif color="#1DA1F2" stroke={2} size={20} />
-            </button>
+
             {isEmojiOpen && (
               <div className="absolute left-0 top-11 z-20 w-64 rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
                 <div className="grid grid-cols-6 gap-1">

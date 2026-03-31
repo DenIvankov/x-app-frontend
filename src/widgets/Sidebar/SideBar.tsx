@@ -99,6 +99,14 @@ export default function Sidebar({}: SidebarProps) {
     },
   ];
 
+  const isNavItemActive = (path: string) => {
+    if (path === "/Profile") {
+      return location.pathname.startsWith("/Profile");
+    }
+
+    return location.pathname === path;
+  };
+
   return (
     <>
       <div
@@ -134,16 +142,14 @@ export default function Sidebar({}: SidebarProps) {
             >
               <span>
                 {cloneElement(
-                  location.pathname === item.path
-                    ? item.icon_active
-                    : item.icon,
+                  isNavItemActive(item.path) ? item.icon_active : item.icon,
                   {
                     size: iconSize,
                   },
                 )}
               </span>
               <span
-                className={`hidden xl:inline text-xl leading-6 ${location.pathname === item.path ? "font-bold" : "font-normal"}`}
+                className={`hidden xl:inline text-xl leading-6 ${isNavItemActive(item.path) ? "font-bold" : "font-normal"}`}
               >
                 {item.name}
               </span>
@@ -199,7 +205,7 @@ export default function Sidebar({}: SidebarProps) {
               }`}
             >
               {cloneElement(
-                location.pathname === item.path ? item.icon_active : item.icon,
+                isNavItemActive(item.path) ? item.icon_active : item.icon,
                 {
                   size: 24,
                 },

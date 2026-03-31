@@ -17,156 +17,26 @@ import {
   usePostsControllerToggleLike,
   useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
-import type { Post as ApiPost } from "@/shared/api/model/post";
-import type { Comment as ApiComment } from "@/shared/api/model/comment";
-import { authService } from "@/app/api/authService";
-import { decodeJwt } from "@/shared/lib/decodeJwt";
 import {
   getPostAuthorHandle,
   getPostAuthorName,
   getPostCommentsCount,
   getPostCreatedAt,
   getPostLikesCount,
+  getPostViewsCount,
+  isPostFavorited,
   isPostLikedByUser,
+  parseCommentView,
   parsePostMedia,
 } from "@/shared/lib/postView";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
+import { toggleFavorite } from "@/shared/api/favoritesApi";
+import { syncFavoriteInCaches } from "@/shared/lib/favoritesCache";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-
-function parsePostResponse(data: unknown): ApiPost | undefined {
-  if (!data || typeof data !== "object") return undefined;
-
-  const root = data as { post?: unknown; data?: unknown };
-  if (root.post && typeof root.post === "object") return root.post as ApiPost;
-  if (root.data && typeof root.data === "object") {
-    const nested = root.data as { post?: unknown };
-    if (nested.post && typeof nested.post === "object")
-      return nested.post as ApiPost;
-    return root.data as ApiPost;
-  }
-
-  return data as ApiPost;
-}
-
-function parseCommentView(comment: ApiComment): PostCommentView {
-  const entity = comment as ApiComment & {
-    created_at?: unknown;
-    createdAt?: unknown;
-    user?: {
-      name?: string;
-      email?: string;
-      profile?: { avatar?: string; first_name?: string; last_name?: string };
-    };
-  };
-
-  const firstName = entity.user?.profile?.first_name?.trim() || "";
-  const lastName = entity.user?.profile?.last_name?.trim() || "";
-  const authorName =
-    firstName || lastName
-      ? `${firstName} ${lastName}`.trim()
-      : entity.user?.name || "User";
-  const authorHandle = entity.user?.email
-    ? `@${entity.user.email.split("@")[0]}`
-    : "@user";
-  const createdAt =
-    typeof entity.createdAt === "string"
-      ? entity.createdAt
-      : typeof entity.created_at === "string"
-        ? entity.created_at
-        : undefined;
-
-  return {
-    id: comment.id,
-    content: comment.comment || "",
-    createdAt,
-    authorName,
-    authorHandle,
-    avatarUrl: resolveApiAssetUrl(entity.user?.profile?.avatar),
-  };
-}
-
-function parseCommentsResponse(data: unknown): ApiComment[] {
-  if (!data || typeof data !== "object") return [];
-  const root = data as { comments?: unknown; data?: unknown };
-
-  if (Array.isArray(root.comments)) return root.comments as ApiComment[];
-
-  if (root.data && typeof root.data === "object") {
-    const nested = root.data as { comments?: unknown };
-    if (Array.isArray(nested.comments)) return nested.comments as ApiComment[];
-  }
-
-  if (Array.isArray(data)) return data as ApiComment[];
-  return [];
-}
-
-function applyCommentsCountToPostEntity(
-  post: Record<string, unknown>,
-  count: number,
-) {
-  post.commentsCount = count;
-  post.comments_count = count;
-}
-
-function patchPostsListCache(oldData: unknown, postId: number, count: number) {
-  if (!oldData || typeof oldData !== "object") return oldData;
-
-  const root = oldData as Record<string, unknown>;
-  const rootData = root.data;
-
-  if (Array.isArray(rootData)) {
-    const next = rootData.map((item) => {
-      if (!item || typeof item !== "object") return item;
-      const entity = item as Record<string, unknown>;
-      if (Number(entity.id) !== postId) return item;
-      const cloned = { ...entity };
-      applyCommentsCountToPostEntity(cloned, count);
-      return cloned;
-    });
-    return { ...root, data: next };
-  }
-
-  if (rootData && typeof rootData === "object") {
-    const nested = rootData as Record<string, unknown>;
-    if (Array.isArray(nested.posts)) {
-      const nextPosts = nested.posts.map((item) => {
-        if (!item || typeof item !== "object") return item;
-        const entity = item as Record<string, unknown>;
-        if (Number(entity.id) !== postId) return item;
-        const cloned = { ...entity };
-        applyCommentsCountToPostEntity(cloned, count);
-        return cloned;
-      });
-      return { ...root, data: { ...nested, posts: nextPosts } };
-    }
-  }
-
-  return oldData;
-}
-
-function patchSinglePostCache(oldData: unknown, postId: number, count: number) {
-  if (!oldData || typeof oldData !== "object") return oldData;
-
-  const root = oldData as Record<string, unknown>;
-  const rootData = root.data;
-  if (!rootData || typeof rootData !== "object") return oldData;
-
-  const entity = rootData as Record<string, unknown>;
-  if (entity.post && typeof entity.post === "object") {
-    const postEntity = entity.post as Record<string, unknown>;
-    if (Number(postEntity.id) !== postId) return oldData;
-    const clonedPost = { ...postEntity };
-    applyCommentsCountToPostEntity(clonedPost, count);
-    return { ...root, data: { ...entity, post: clonedPost } };
-  }
-
-  if (Number(entity.id) !== postId) return oldData;
-  const cloned = { ...entity };
-  applyCommentsCountToPostEntity(cloned, count);
-  return { ...root, data: cloned };
-}
+import { useCurrentUserId } from "@/shared/hooks/useCurrentUserId";
+import { useSnackbar } from "@/shared/hooks/useSnackbar";
 
 function PostPage() {
   const navigate = useNavigate();
@@ -196,44 +66,24 @@ function PostPage() {
   const createCommentMutation = useCommentsControllerCreateComment();
   const toggleLikeMutation = usePostsControllerToggleLike();
   const { data: myProfileData } = useUserProfilesControllerGetMyProfile();
-  const myAvatarUrl = resolveApiAssetUrl(myProfileData?.data.profile.avatar);
-  const myUserId = myProfileData?.data.profile.user?.id;
-  const tokenUserId = useMemo(() => {
-    const token = authService.getToken();
-    if (!token) return undefined;
-    const payload = decodeJwt(token);
-    const parsed = Number(payload?.sub);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }, []);
-  const currentUserId = myUserId ?? tokenUserId;
+  const myAvatarUrl = resolveApiAssetUrl(myProfileData?.data?.profile?.avatar);
+  const currentUserId = useCurrentUserId();
 
   const [localComments, setLocalComments] = useState<PostCommentView[]>([]);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [isLiking, setIsLiking] = useState(false);
+  const [isFavoriting, setIsFavoriting] = useState(false);
+  const { showMessage, showError, snackbarNode } = useSnackbar();
 
-  const post = parsePostResponse(data?.data);
+  const post = (data?.data as any)?.post || data?.data;
   const commentsFromServer = useMemo(
-    () => parseCommentsResponse(commentsData?.data).map(parseCommentView),
-    [commentsData?.data],
+    () => (commentsData?.data?.comments || []).map(parseCommentView),
+    [commentsData?.data?.comments],
   );
 
   useEffect(() => {
     setLocalComments(commentsFromServer);
   }, [commentsFromServer]);
-
-  useEffect(() => {
-    if (!post || !isValidPostId) return;
-    const count = commentsFromServer.length;
-
-    queryClient.setQueryData(
-      getPostsControllerFindAllPostsQueryKey(),
-      (oldData: unknown) => patchPostsListCache(oldData, post.id, count),
-    );
-    queryClient.setQueryData(
-      getPostsControllerFindPostByIdQueryKey(post.id),
-      (oldData: unknown) => patchSinglePostCache(oldData, post.id, count),
-    );
-  }, [commentsFromServer, isValidPostId, post, queryClient]);
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -267,25 +117,16 @@ function PostPage() {
     // Optimistic update
     queryClient.setQueryData(queryKey, (old: any) => {
       if (!old?.data) return old;
-      const newData = { ...old };
-      const postEntity = newData.data.post || newData.data;
-      if (newData.data.post) {
-        newData.data.post = {
-          ...postEntity,
+      return {
+        ...old,
+        data: {
+          ...old.data,
           currentUserLiked: nextLiked,
           likesCount: nextCount,
-        };
-      } else {
-        newData.data = {
-          ...postEntity,
-          currentUserLiked: nextLiked,
-          likesCount: nextCount,
-        };
-      }
-      return newData;
+        },
+      };
     });
 
-    // Используем только POST (toggle), без DELETE
     toggleLikeMutation.mutate(
       { id: post.id },
       {
@@ -294,32 +135,18 @@ function PostPage() {
           setIsLiking(false);
         },
         onSuccess: (response) => {
-          // Backend возвращает { liked, likesCount } — используем эти данные
-          const responseData = response?.data as
-            | { liked?: boolean; likesCount?: number }
-            | undefined;
-          if (
-            responseData?.liked !== undefined &&
-            responseData?.likesCount !== undefined
-          ) {
+          const updatedPost = (response?.data as any)?.post;
+          if (updatedPost) {
             queryClient.setQueryData(queryKey, (old: any) => {
               if (!old?.data) return old;
-              const newData = { ...old };
-              const postEntity = newData.data.post || newData.data;
-              if (newData.data.post) {
-                newData.data.post = {
-                  ...postEntity,
-                  currentUserLiked: responseData.liked,
-                  likesCount: responseData.likesCount,
-                };
-              } else {
-                newData.data = {
-                  ...postEntity,
-                  currentUserLiked: responseData.liked,
-                  likesCount: responseData.likesCount,
-                };
-              }
-              return newData;
+              return {
+                ...old,
+                data: {
+                  ...old.data,
+                  currentUserLiked: updatedPost.currentUserLiked,
+                  likesCount: updatedPost.likesCount,
+                },
+              };
             });
           }
           setIsLiking(false);
@@ -344,10 +171,7 @@ function PostPage() {
       },
       {
         onSuccess: (response) => {
-          const payload = response?.data as
-            | { comment?: ApiComment; data?: { comment?: ApiComment } }
-            | undefined;
-          const createdComment = payload?.comment ?? payload?.data?.comment;
+          const createdComment = response?.data?.comment;
 
           if (createdComment) {
             setLocalComments((prev) => [
@@ -361,16 +185,9 @@ function PostPage() {
               post.id,
             ),
           });
-          queryClient.setQueryData(
-            getPostsControllerFindAllPostsQueryKey(),
-            (oldData: unknown) =>
-              patchPostsListCache(oldData, post.id, localComments.length + 1),
-          );
-          queryClient.setQueryData(
-            getPostsControllerFindPostByIdQueryKey(post.id),
-            (oldData: unknown) =>
-              patchSinglePostCache(oldData, post.id, localComments.length + 1),
-          );
+          queryClient.invalidateQueries({
+            queryKey: getPostsControllerFindAllPostsQueryKey(),
+          });
           queryClient.invalidateQueries({
             queryKey: getPostsControllerFindPostByIdQueryKey(post.id),
           });
@@ -386,6 +203,51 @@ function PostPage() {
         },
       },
     );
+  };
+
+  const handleFavoriteToggle = async () => {
+    if (!post || isFavoriting) return;
+
+    const currentFavorited = isPostFavorited(post);
+    const optimisticFavorited = !currentFavorited;
+    setIsFavoriting(true);
+    syncFavoriteInCaches(queryClient, post.id, optimisticFavorited);
+
+    try {
+      const response = await toggleFavorite(post.id);
+      syncFavoriteInCaches(queryClient, post.id, response.favorited);
+    } catch {
+      syncFavoriteInCaches(queryClient, post.id, currentFavorited);
+      showError("Failed to update favorites. Please try again.");
+    } finally {
+      setIsFavoriting(false);
+    }
+  };
+
+  const handleSharePost = async () => {
+    if (!post?.id) return;
+
+    const postUrl = `${window.location.origin}/post/${post.id}`;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(postUrl);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = postUrl;
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+
+      showMessage("Link copied");
+    } catch {
+      showError("Failed to copy link");
+    }
   };
 
   return (
@@ -410,6 +272,7 @@ function PostPage() {
           {post && (
             <>
               <FeedPost
+                postId={post.id}
                 content={post.content}
                 authorName={getPostAuthorName(post)}
                 authorHandle={getPostAuthorHandle(post)}
@@ -418,11 +281,16 @@ function PostPage() {
                   localComments.length || getPostCommentsCount(post)
                 }
                 likesCount={effectiveLikeState.count}
+                viewsCount={getPostViewsCount(post)}
                 liked={effectiveLikeState.liked}
+                favorited={isPostFavorited(post)}
                 isLiking={isLiking}
+                isFavoriting={isFavoriting}
                 avatarUrl={resolveApiAssetUrl(post.user?.profile?.avatar)}
                 media={parsePostMedia(post)}
                 onLikeClick={handleLikeToggle}
+                onFavoriteClick={handleFavoriteToggle}
+                onShareClick={handleSharePost}
                 onAuthorClick={() => {
                   if (!post.user?.id) return;
                   if (currentUserId && post.user.id === currentUserId) {
@@ -466,6 +334,7 @@ function PostPage() {
           </div>
         </div>
       </div>
+      {snackbarNode}
     </div>
   );
 }

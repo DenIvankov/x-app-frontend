@@ -42,7 +42,6 @@ import type {
   CreateProfileDto,
   CreateUserDto,
   DeleteProfileImagesDto,
-  FollowerResponseDto,
   FollowersListDto,
   LoginUserDto,
   PostResponseDto,
@@ -52,11 +51,11 @@ import type {
   RegisterUserDto,
   SuccessMessageDto,
   UpdateCommentDto,
-  UpdateFollowerDto,
   UpdatePostMultipartDto,
   UpdateUserDto,
   UserResponseDto,
-  UsersListDto
+  UsersListDto,
+  ViewPostResponseDto
 } from '../model';
 
 /**
@@ -1233,11 +1232,220 @@ export const useAuthControllerLogout = <TError = AxiosError<void>,
     }
 
 /**
- * @summary Подписаться
+ * @summary Follow user
+ */
+export const followerControllerFollow = (
+    id: number, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<unknown>> => {
+
+
+    return axiosInstance.post(
+      `/follower/${id}/follow`,undefined,options
+    );
+  }
+
+
+
+export const getFollowerControllerFollowMutationOptions = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerFollow>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof followerControllerFollow>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['followerControllerFollow'];
+const {mutation: mutationOptions, axios: axiosOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, axios: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followerControllerFollow>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  followerControllerFollow(id,axiosOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FollowerControllerFollowMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerFollow>>>
+
+    export type FollowerControllerFollowMutationError = AxiosError<unknown>
+
+    /**
+ * @summary Follow user
+ */
+export const useFollowerControllerFollow = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerFollow>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof followerControllerFollow>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getFollowerControllerFollowMutationOptions(options), queryClient);
+    }
+
+/**
+ * @summary Unfollow user
+ */
+export const followerControllerUnfollow = (
+    id: number, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<unknown>> => {
+
+
+    return axiosInstance.delete(
+      `/follower/${id}/follow`,options
+    );
+  }
+
+
+
+export const getFollowerControllerUnfollowMutationOptions = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollow>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollow>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['followerControllerUnfollow'];
+const {mutation: mutationOptions, axios: axiosOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, axios: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followerControllerUnfollow>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  followerControllerUnfollow(id,axiosOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FollowerControllerUnfollowMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerUnfollow>>>
+
+    export type FollowerControllerUnfollowMutationError = AxiosError<unknown>
+
+    /**
+ * @summary Unfollow user
+ */
+export const useFollowerControllerUnfollow = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollow>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof followerControllerUnfollow>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getFollowerControllerUnfollowMutationOptions(options), queryClient);
+    }
+
+/**
+ * @summary Check if current user follows target user
+ */
+export const followerControllerIsFollowing = (
+    id: number, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<unknown>> => {
+
+
+    return axiosInstance.get(
+      `/follower/${id}/is-following`,options
+    );
+  }
+
+
+
+
+export const getFollowerControllerIsFollowingQueryKey = (id: number,) => {
+    return [
+    `/follower/${id}/is-following`
+    ] as const;
+    }
+
+
+export const getFollowerControllerIsFollowingQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError = AxiosError<unknown>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFollowerControllerIsFollowingQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof followerControllerIsFollowing>>> = ({ signal }) => followerControllerIsFollowing(id, { signal, ...axiosOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type FollowerControllerIsFollowingQueryResult = NonNullable<Awaited<ReturnType<typeof followerControllerIsFollowing>>>
+export type FollowerControllerIsFollowingQueryError = AxiosError<unknown>
+
+
+export function useFollowerControllerIsFollowing<TData = Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof followerControllerIsFollowing>>,
+          TError,
+          Awaited<ReturnType<typeof followerControllerIsFollowing>>
+        > , 'initialData'
+      >, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useFollowerControllerIsFollowing<TData = Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof followerControllerIsFollowing>>,
+          TError,
+          Awaited<ReturnType<typeof followerControllerIsFollowing>>
+        > , 'initialData'
+      >, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useFollowerControllerIsFollowing<TData = Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Check if current user follows target user
+ */
+
+export function useFollowerControllerIsFollowing<TData = Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerIsFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getFollowerControllerIsFollowingQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+/**
+ * @summary Follow user (legacy body-based)
  */
 export const followerControllerCreate = (
     createFollowerDto: CreateFollowerDto, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<FollowerResponseDto>> => {
+ ): Promise<AxiosResponse<void>> => {
 
 
     return axiosInstance.post(
@@ -1248,7 +1456,7 @@ export const followerControllerCreate = (
 
 
 
-export const getFollowerControllerCreateMutationOptions = <TError = AxiosError<void>,
+export const getFollowerControllerCreateMutationOptions = <TError = AxiosError<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerCreate>>, TError,{data: CreateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationOptions<Awaited<ReturnType<typeof followerControllerCreate>>, TError,{data: CreateFollowerDto}, TContext> => {
 
@@ -1277,12 +1485,12 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?
 
     export type FollowerControllerCreateMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerCreate>>>
     export type FollowerControllerCreateMutationBody = CreateFollowerDto
-    export type FollowerControllerCreateMutationError = AxiosError<void>
+    export type FollowerControllerCreateMutationError = AxiosError<unknown>
 
     /**
- * @summary Подписаться
+ * @summary Follow user (legacy body-based)
  */
-export const useFollowerControllerCreate = <TError = AxiosError<void>,
+export const useFollowerControllerCreate = <TError = AxiosError<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerCreate>>, TError,{data: CreateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof followerControllerCreate>>,
@@ -1294,100 +1502,11 @@ export const useFollowerControllerCreate = <TError = AxiosError<void>,
     }
 
 /**
- * @summary Получить все подписки
+ * @summary Unfollow user (legacy body-based)
  */
-export const followerControllerFindAll = (
-     options?: AxiosRequestConfig
- ): Promise<AxiosResponse<FollowersListDto>> => {
-
-
-    return axiosInstance.get(
-      `/follower`,options
-    );
-  }
-
-
-
-
-export const getFollowerControllerFindAllQueryKey = () => {
-    return [
-    `/follower`
-    ] as const;
-    }
-
-
-export const getFollowerControllerFindAllQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerFindAll>>, TError = AxiosError<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindAll>>, TError, TData>>, axios?: AxiosRequestConfig}
-) => {
-
-const {query: queryOptions, axios: axiosOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getFollowerControllerFindAllQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof followerControllerFindAll>>> = ({ signal }) => followerControllerFindAll({ signal, ...axiosOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindAll>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type FollowerControllerFindAllQueryResult = NonNullable<Awaited<ReturnType<typeof followerControllerFindAll>>>
-export type FollowerControllerFindAllQueryError = AxiosError<unknown>
-
-
-export function useFollowerControllerFindAll<TData = Awaited<ReturnType<typeof followerControllerFindAll>>, TError = AxiosError<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindAll>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof followerControllerFindAll>>,
-          TError,
-          Awaited<ReturnType<typeof followerControllerFindAll>>
-        > , 'initialData'
-      >, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerFindAll<TData = Awaited<ReturnType<typeof followerControllerFindAll>>, TError = AxiosError<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindAll>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof followerControllerFindAll>>,
-          TError,
-          Awaited<ReturnType<typeof followerControllerFindAll>>
-        > , 'initialData'
-      >, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerFindAll<TData = Awaited<ReturnType<typeof followerControllerFindAll>>, TError = AxiosError<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindAll>>, TError, TData>>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Получить все подписки
- */
-
-export function useFollowerControllerFindAll<TData = Awaited<ReturnType<typeof followerControllerFindAll>>, TError = AxiosError<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindAll>>, TError, TData>>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getFollowerControllerFindAllQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return { ...query, queryKey: queryOptions.queryKey };
-}
-
-
-
-
-
-/**
- * @summary Отписаться
- */
-export const followerControllerUnfollow = (
+export const followerControllerUnfollowLegacy = (
     createFollowerDto: CreateFollowerDto, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<SuccessMessageDto>> => {
+ ): Promise<AxiosResponse<void>> => {
 
 
     return axiosInstance.post(
@@ -1398,11 +1517,11 @@ export const followerControllerUnfollow = (
 
 
 
-export const getFollowerControllerUnfollowMutationOptions = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollow>>, TError,{data: CreateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollow>>, TError,{data: CreateFollowerDto}, TContext> => {
+export const getFollowerControllerUnfollowLegacyMutationOptions = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollowLegacy>>, TError,{data: CreateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollowLegacy>>, TError,{data: CreateFollowerDto}, TContext> => {
 
-const mutationKey = ['followerControllerUnfollow'];
+const mutationKey = ['followerControllerUnfollowLegacy'];
 const {mutation: mutationOptions, axios: axiosOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -1412,10 +1531,10 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followerControllerUnfollow>>, {data: CreateFollowerDto}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followerControllerUnfollowLegacy>>, {data: CreateFollowerDto}> = (props) => {
           const {data} = props ?? {};
 
-          return  followerControllerUnfollow(data,axiosOptions)
+          return  followerControllerUnfollowLegacy(data,axiosOptions)
         }
 
 
@@ -1425,48 +1544,48 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type FollowerControllerUnfollowMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerUnfollow>>>
-    export type FollowerControllerUnfollowMutationBody = CreateFollowerDto
-    export type FollowerControllerUnfollowMutationError = AxiosError<void>
+    export type FollowerControllerUnfollowLegacyMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerUnfollowLegacy>>>
+    export type FollowerControllerUnfollowLegacyMutationBody = CreateFollowerDto
+    export type FollowerControllerUnfollowLegacyMutationError = AxiosError<unknown>
 
     /**
- * @summary Отписаться
+ * @summary Unfollow user (legacy body-based)
  */
-export const useFollowerControllerUnfollow = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollow>>, TError,{data: CreateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
+export const useFollowerControllerUnfollowLegacy = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUnfollowLegacy>>, TError,{data: CreateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof followerControllerUnfollow>>,
+        Awaited<ReturnType<typeof followerControllerUnfollowLegacy>>,
         TError,
         {data: CreateFollowerDto},
         TContext
       > => {
-      return useMutation(getFollowerControllerUnfollowMutationOptions(options), queryClient);
+      return useMutation(getFollowerControllerUnfollowLegacyMutationOptions(options), queryClient);
     }
 
 /**
- * @summary Получить подписчиков
+ * @summary Get followers by user id
  */
 export const followerControllerGetFollowers = (
-    id: string, options?: AxiosRequestConfig
+    id: number, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<FollowersListDto>> => {
 
 
     return axiosInstance.get(
-      `/follower/followers/${id}`,options
+      `/follower/${id}/followers`,options
     );
   }
 
 
 
 
-export const getFollowerControllerGetFollowersQueryKey = (id: string,) => {
+export const getFollowerControllerGetFollowersQueryKey = (id: number,) => {
     return [
-    `/follower/followers/${id}`
+    `/follower/${id}/followers`
     ] as const;
     }
 
 
-export const getFollowerControllerGetFollowersQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>>, axios?: AxiosRequestConfig}
+export const getFollowerControllerGetFollowersQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<unknown>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>>, axios?: AxiosRequestConfig}
 ) => {
 
 const {query: queryOptions, axios: axiosOptions} = options ?? {};
@@ -1485,11 +1604,11 @@ const {query: queryOptions, axios: axiosOptions} = options ?? {};
 }
 
 export type FollowerControllerGetFollowersQueryResult = NonNullable<Awaited<ReturnType<typeof followerControllerGetFollowers>>>
-export type FollowerControllerGetFollowersQueryError = AxiosError<void>
+export type FollowerControllerGetFollowersQueryError = AxiosError<unknown>
 
 
-export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<void>>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>> & Pick<
+export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<unknown>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof followerControllerGetFollowers>>,
           TError,
@@ -1498,8 +1617,8 @@ export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typ
       >, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>> & Pick<
+export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof followerControllerGetFollowers>>,
           TError,
@@ -1508,16 +1627,16 @@ export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typ
       >, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>>, axios?: AxiosRequestConfig}
+export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Получить подписчиков
+ * @summary Get followers by user id
  */
 
-export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>>, axios?: AxiosRequestConfig}
+export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowers>>, TError, TData>>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1533,29 +1652,29 @@ export function useFollowerControllerGetFollowers<TData = Awaited<ReturnType<typ
 
 
 /**
- * @summary Получить подписанных
+ * @summary Get following by user id
  */
 export const followerControllerGetFollowing = (
-    id: string, options?: AxiosRequestConfig
+    id: number, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<FollowersListDto>> => {
 
 
     return axiosInstance.get(
-      `/follower/following/${id}`,options
+      `/follower/${id}/following`,options
     );
   }
 
 
 
 
-export const getFollowerControllerGetFollowingQueryKey = (id: string,) => {
+export const getFollowerControllerGetFollowingQueryKey = (id: number,) => {
     return [
-    `/follower/following/${id}`
+    `/follower/${id}/following`
     ] as const;
     }
 
 
-export const getFollowerControllerGetFollowingQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
+export const getFollowerControllerGetFollowingQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<unknown>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
 ) => {
 
 const {query: queryOptions, axios: axiosOptions} = options ?? {};
@@ -1574,11 +1693,11 @@ const {query: queryOptions, axios: axiosOptions} = options ?? {};
 }
 
 export type FollowerControllerGetFollowingQueryResult = NonNullable<Awaited<ReturnType<typeof followerControllerGetFollowing>>>
-export type FollowerControllerGetFollowingQueryError = AxiosError<void>
+export type FollowerControllerGetFollowingQueryError = AxiosError<unknown>
 
 
-export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<void>>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>> & Pick<
+export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof followerControllerGetFollowing>>,
           TError,
@@ -1587,8 +1706,8 @@ export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typ
       >, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>> & Pick<
+export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof followerControllerGetFollowing>>,
           TError,
@@ -1597,16 +1716,16 @@ export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typ
       >, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
+export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Получить подписанных
+ * @summary Get following by user id
  */
 
-export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
+export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError = AxiosError<unknown>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerGetFollowing>>, TError, TData>>, axios?: AxiosRequestConfig}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1620,217 +1739,6 @@ export function useFollowerControllerGetFollowing<TData = Awaited<ReturnType<typ
 
 
 
-
-/**
- * @summary Получить подписку по ID
- */
-export const followerControllerFindOne = (
-    id: string, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<FollowerResponseDto>> => {
-
-
-    return axiosInstance.get(
-      `/follower/${id}`,options
-    );
-  }
-
-
-
-
-export const getFollowerControllerFindOneQueryKey = (id: string,) => {
-    return [
-    `/follower/${id}`
-    ] as const;
-    }
-
-
-export const getFollowerControllerFindOneQueryOptions = <TData = Awaited<ReturnType<typeof followerControllerFindOne>>, TError = AxiosError<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindOne>>, TError, TData>>, axios?: AxiosRequestConfig}
-) => {
-
-const {query: queryOptions, axios: axiosOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getFollowerControllerFindOneQueryKey(id);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof followerControllerFindOne>>> = ({ signal }) => followerControllerFindOne(id, { signal, ...axiosOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindOne>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type FollowerControllerFindOneQueryResult = NonNullable<Awaited<ReturnType<typeof followerControllerFindOne>>>
-export type FollowerControllerFindOneQueryError = AxiosError<void>
-
-
-export function useFollowerControllerFindOne<TData = Awaited<ReturnType<typeof followerControllerFindOne>>, TError = AxiosError<void>>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindOne>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof followerControllerFindOne>>,
-          TError,
-          Awaited<ReturnType<typeof followerControllerFindOne>>
-        > , 'initialData'
-      >, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerFindOne<TData = Awaited<ReturnType<typeof followerControllerFindOne>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindOne>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof followerControllerFindOne>>,
-          TError,
-          Awaited<ReturnType<typeof followerControllerFindOne>>
-        > , 'initialData'
-      >, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useFollowerControllerFindOne<TData = Awaited<ReturnType<typeof followerControllerFindOne>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindOne>>, TError, TData>>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Получить подписку по ID
- */
-
-export function useFollowerControllerFindOne<TData = Awaited<ReturnType<typeof followerControllerFindOne>>, TError = AxiosError<void>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof followerControllerFindOne>>, TError, TData>>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getFollowerControllerFindOneQueryOptions(id,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return { ...query, queryKey: queryOptions.queryKey };
-}
-
-
-
-
-
-/**
- * @summary Обновить подписку
- */
-export const followerControllerUpdate = (
-    id: string,
-    updateFollowerDto: UpdateFollowerDto, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<FollowerResponseDto>> => {
-
-
-    return axiosInstance.patch(
-      `/follower/${id}`,
-      updateFollowerDto,options
-    );
-  }
-
-
-
-export const getFollowerControllerUpdateMutationOptions = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUpdate>>, TError,{id: string;data: UpdateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof followerControllerUpdate>>, TError,{id: string;data: UpdateFollowerDto}, TContext> => {
-
-const mutationKey = ['followerControllerUpdate'];
-const {mutation: mutationOptions, axios: axiosOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, axios: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followerControllerUpdate>>, {id: string;data: UpdateFollowerDto}> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  followerControllerUpdate(id,data,axiosOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type FollowerControllerUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerUpdate>>>
-    export type FollowerControllerUpdateMutationBody = UpdateFollowerDto
-    export type FollowerControllerUpdateMutationError = AxiosError<void>
-
-    /**
- * @summary Обновить подписку
- */
-export const useFollowerControllerUpdate = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerUpdate>>, TError,{id: string;data: UpdateFollowerDto}, TContext>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof followerControllerUpdate>>,
-        TError,
-        {id: string;data: UpdateFollowerDto},
-        TContext
-      > => {
-      return useMutation(getFollowerControllerUpdateMutationOptions(options), queryClient);
-    }
-
-/**
- * @summary Удалить подписку
- */
-export const followerControllerRemove = (
-    id: string, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<SuccessMessageDto>> => {
-
-
-    return axiosInstance.delete(
-      `/follower/${id}`,options
-    );
-  }
-
-
-
-export const getFollowerControllerRemoveMutationOptions = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerRemove>>, TError,{id: string}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof followerControllerRemove>>, TError,{id: string}, TContext> => {
-
-const mutationKey = ['followerControllerRemove'];
-const {mutation: mutationOptions, axios: axiosOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, axios: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followerControllerRemove>>, {id: string}> = (props) => {
-          const {id} = props ?? {};
-
-          return  followerControllerRemove(id,axiosOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type FollowerControllerRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof followerControllerRemove>>>
-
-    export type FollowerControllerRemoveMutationError = AxiosError<void>
-
-    /**
- * @summary Удалить подписку
- */
-export const useFollowerControllerRemove = <TError = AxiosError<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followerControllerRemove>>, TError,{id: string}, TContext>, axios?: AxiosRequestConfig}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof followerControllerRemove>>,
-        TError,
-        {id: string},
-        TContext
-      > => {
-      return useMutation(getFollowerControllerRemoveMutationOptions(options), queryClient);
-    }
 
 /**
  * @summary Создать пост
@@ -2067,6 +1975,95 @@ export function usePostsControllerFindPostsByAuthorId<TData = Awaited<ReturnType
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getPostsControllerFindPostsByAuthorIdQueryOptions(authorId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+/**
+ * @summary Получить избранные посты текущего пользователя
+ */
+export const postsControllerFindMyFavoritePosts = (
+     options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<PostsListDto>> => {
+
+
+    return axiosInstance.get(
+      `/posts/favorites`,options
+    );
+  }
+
+
+
+
+export const getPostsControllerFindMyFavoritePostsQueryKey = () => {
+    return [
+    `/posts/favorites`
+    ] as const;
+    }
+
+
+export const getPostsControllerFindMyFavoritePostsQueryOptions = <TData = Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError = AxiosError<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostsControllerFindMyFavoritePostsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>> = ({ signal }) => postsControllerFindMyFavoritePosts({ signal, ...axiosOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostsControllerFindMyFavoritePostsQueryResult = NonNullable<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>>
+export type PostsControllerFindMyFavoritePostsQueryError = AxiosError<unknown>
+
+
+export function usePostsControllerFindMyFavoritePosts<TData = Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError = AxiosError<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>,
+          TError,
+          Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>
+        > , 'initialData'
+      >, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePostsControllerFindMyFavoritePosts<TData = Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError = AxiosError<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>,
+          TError,
+          Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>
+        > , 'initialData'
+      >, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePostsControllerFindMyFavoritePosts<TData = Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError = AxiosError<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError, TData>>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Получить избранные посты текущего пользователя
+ */
+
+export function usePostsControllerFindMyFavoritePosts<TData = Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError = AxiosError<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postsControllerFindMyFavoritePosts>>, TError, TData>>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostsControllerFindMyFavoritePostsQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -2359,6 +2356,126 @@ export const usePostsControllerToggleLike = <TError = AxiosError<void>,
         TContext
       > => {
       return useMutation(getPostsControllerToggleLikeMutationOptions(options), queryClient);
+    }
+
+/**
+ * @summary Toggle favorite on post (add/remove from favorites)
+ */
+export const postsControllerToggleFavorite = (
+    id: number, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<unknown>> => {
+
+
+    return axiosInstance.post(
+      `/posts/${id}/favorite`,undefined,options
+    );
+  }
+
+
+
+export const getPostsControllerToggleFavoriteMutationOptions = <TError = AxiosError<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerToggleFavorite>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof postsControllerToggleFavorite>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['postsControllerToggleFavorite'];
+const {mutation: mutationOptions, axios: axiosOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, axios: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postsControllerToggleFavorite>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  postsControllerToggleFavorite(id,axiosOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostsControllerToggleFavoriteMutationResult = NonNullable<Awaited<ReturnType<typeof postsControllerToggleFavorite>>>
+
+    export type PostsControllerToggleFavoriteMutationError = AxiosError<void>
+
+    /**
+ * @summary Toggle favorite on post (add/remove from favorites)
+ */
+export const usePostsControllerToggleFavorite = <TError = AxiosError<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerToggleFavorite>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postsControllerToggleFavorite>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getPostsControllerToggleFavoriteMutationOptions(options), queryClient);
+    }
+
+/**
+ * @summary Count post view
+ */
+export const postsControllerAddView = (
+    id: number, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<ViewPostResponseDto>> => {
+
+
+    return axiosInstance.post(
+      `/posts/${id}/view`,undefined,options
+    );
+  }
+
+
+
+export const getPostsControllerAddViewMutationOptions = <TError = AxiosError<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerAddView>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof postsControllerAddView>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['postsControllerAddView'];
+const {mutation: mutationOptions, axios: axiosOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, axios: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postsControllerAddView>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  postsControllerAddView(id,axiosOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostsControllerAddViewMutationResult = NonNullable<Awaited<ReturnType<typeof postsControllerAddView>>>
+
+    export type PostsControllerAddViewMutationError = AxiosError<void>
+
+    /**
+ * @summary Count post view
+ */
+export const usePostsControllerAddView = <TError = AxiosError<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postsControllerAddView>>, TError,{id: number}, TContext>, axios?: AxiosRequestConfig}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postsControllerAddView>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getPostsControllerAddViewMutationOptions(options), queryClient);
     }
 
 /**

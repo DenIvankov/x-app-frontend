@@ -5,11 +5,11 @@
  * API documentation for the Karate project
  * OpenAPI spec version: 1.0
  */
-import type { Follower } from './follower';
+import type { FollowerUserListItemDto } from './followerUserListItemDto';
 
 export interface FollowersListDto {
-  /** List of followers */
-  followers: Follower[];
+  /** Users list */
+  users: FollowerUserListItemDto[];
   /** Total count */
   total: number;
 }

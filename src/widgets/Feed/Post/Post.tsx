@@ -4,12 +4,14 @@ import {
   IconMessageCircle,
   IconChartLine,
   IconBookmark,
+  IconBookmarkFilled,
   IconShare3,
   IconUser,
   IconDots,
 } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { formatRelativeTime } from "@/shared/lib/formatRelativeTime";
+import { usePostView } from "@/shared/hooks/usePostView";
 
 export interface PostMediaItem {
   id: number;
@@ -21,12 +23,14 @@ export interface PostMediaItem {
 }
 
 interface PostProps {
+  postId?: number;
   content?: string;
   authorName?: string;
   authorHandle?: string;
   createdAt?: string;
   commentsCount?: number;
   likesCount?: number;
+  viewsCount?: number;
   liked?: boolean;
   isLiking?: boolean;
   avatarUrl?: string;
@@ -39,6 +43,11 @@ interface PostProps {
   onAuthorClick?: () => void;
   onPostClick?: () => void;
   onLikeClick?: () => void;
+  onCommentClick?: () => void;
+  onFavoriteClick?: () => void;
+  onShareClick?: () => void;
+  favorited?: boolean;
+  isFavoriting?: boolean;
   hideActions?: boolean;
 }
 
@@ -53,12 +62,14 @@ interface PostActionItem {
 }
 
 export function Post({
+  postId,
   content = "This layout now matches X behavior with proper breakpoints and spacing.",
   authorName = "User",
   authorHandle = "@user",
   createdAt,
   commentsCount = 0,
   likesCount = 0,
+  viewsCount = 0,
   liked = false,
   isLiking = false,
   avatarUrl,
@@ -71,10 +82,29 @@ export function Post({
   onAuthorClick,
   onPostClick,
   onLikeClick,
+  onCommentClick,
+  onFavoriteClick,
+  onShareClick,
+  favorited = false,
+  isFavoriting = false,
   hideActions = false,
 }: PostProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [displayViewsCount, setDisplayViewsCount] = useState(
+    Math.max(0, Math.floor(viewsCount)),
+  );
+  const normalizedPostId = postId ? String(postId) : "";
+  const { targetRef, serverViewsCount } = usePostView(normalizedPostId);
+
+  useEffect(() => {
+    setDisplayViewsCount(Math.max(0, Math.floor(viewsCount)));
+  }, [viewsCount]);
+
+  useEffect(() => {
+    if (typeof serverViewsCount !== "number") return;
+    setDisplayViewsCount(Math.max(0, Math.floor(serverViewsCount)));
+  }, [serverViewsCount]);
 
   const postActionBar: PostActionItem[] = [
     {
@@ -82,6 +112,7 @@ export function Post({
       text: String(commentsCount),
       bg: "group-hover:bg-blue-200/50",
       textcolor: "group-hover:text-blue-500",
+      onClick: onCommentClick,
     },
     {
       icon: IconHeart,
@@ -94,17 +125,22 @@ export function Post({
     },
     {
       icon: IconChartLine,
-      text: "3",
+      text: String(displayViewsCount),
       bg: "group-hover:bg-red-200/50",
       textcolor: "group-hover:text-red-500",
     },
     {
       icon: IconBookmark,
       bg: "group-hover:bg-blue-200/50",
+      textcolor: favorited ? "text-sky-500" : undefined,
+      iconColor: favorited ? "#1d9bf0" : "#706f6f",
+      onClick: onFavoriteClick,
+      disabled: isFavoriting,
     },
     {
       icon: IconShare3,
       bg: "group-hover:bg-blue-200/50",
+      onClick: onShareClick,
     },
   ];
 
@@ -134,6 +170,7 @@ export function Post({
 
   return (
     <div
+      ref={targetRef}
       className={`flex gap-3 p-4 border-b x-divider x-hover-row ${
         onPostClick ? "cursor-pointer" : ""
       }`}
@@ -221,7 +258,11 @@ export function Post({
           )}
         </div>
 
-        {hasText && <p className="mt-1 text-[15px] leading-5 font-normal">{safeContent}</p>}
+        {hasText && (
+          <p className="mt-1 text-[15px] leading-5 font-normal">
+            {safeContent}
+          </p>
+        )}
 
         {hasMedia && (
           <div
@@ -258,32 +299,44 @@ export function Post({
           <div className="flex justify-between mt-2">
             {postActionBar.map((item, index) => {
               const isLikeAction = index === 1;
-              const ActionIcon = isLikeAction && liked ? IconHeartFilled : item.icon;
+              const isFavoriteAction = index === 3;
+              const ActionIcon =
+                isLikeAction && liked
+                  ? IconHeartFilled
+                  : isFavoriteAction && favorited
+                    ? IconBookmarkFilled
+                    : item.icon;
               return (
-              <button
-                key={index}
-                className="group flex items-center"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  item.onClick?.();
-                }}
-                disabled={Boolean(item.disabled)}
-              >
-                <ActionIcon
-                  size={38}
-                  strokeWidth={1.5}
-                  color={item.iconColor ?? "#706f6f"}
-                  fill={isLikeAction && liked ? "#f43f5e" : "none"}
-                  className={`p-2 rounded-full ${item.bg} transition-colors duration-300 ease-in-out`}
-                />
-                {item.text ? (
-                  <span
-                    className={`ml-1 text-gray-500 text-sm font-semibold ${item.textcolor}`}
-                  >
-                    {item.text}
-                  </span>
-                ) : null}
-              </button>
+                <button
+                  key={index}
+                  className="group flex items-center"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    item.onClick?.();
+                  }}
+                  disabled={Boolean(item.disabled)}
+                >
+                  <ActionIcon
+                    size={38}
+                    strokeWidth={1.5}
+                    color={item.iconColor ?? "#706f6f"}
+                    fill={
+                      isLikeAction && liked
+                        ? "#f43f5e"
+                        : isFavoriteAction && favorited
+                          ? "#1d9bf0"
+                          : "none"
+                    }
+                    className={`p-2 rounded-full ${item.bg} transition-colors duration-300 ease-in-out`}
+                  />
+                  {item.text ? (
+                    <span
+                      className={`ml-1 text-gray-500 text-sm font-semibold ${item.textcolor}`}
+                    >
+                      {item.text}
+                    </span>
+                  ) : null}
+                </button>
               );
             })}
           </div>

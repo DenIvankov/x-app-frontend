@@ -208,3 +208,32 @@ picture {
     background-position: calc(100% + 220px) 0;
   }
 }
+
+@keyframes x-modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes x-modal-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.x-modal-overlay {
+  animation: x-modal-fade-in 0.18s ease-out;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.x-modal-panel {
+  animation: x-modal-scale-in 0.2s ease-out;
+}

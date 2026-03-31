@@ -3,30 +3,37 @@ import { Post as FeedPost, PostBox, TopBar } from "@/widgets/Feed";
 import Sidebar from "@/widgets/Sidebar/SideBar";
 import { IconPolaroid, IconX } from "@tabler/icons-react";
 import {
+  getCommentsControllerFindCommentsByPostIdQueryKey,
   getPostsControllerFindAllPostsQueryKey,
+  getPostsControllerFindPostByIdQueryKey,
+  useCommentsControllerCreateComment,
   usePostsControllerDeletePost,
   usePostsControllerFindAllPosts,
   usePostsControllerToggleLike,
   usePostsControllerUpdatePost,
-  useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
 import type { Post as ApiPost } from "@/shared/api/model/post";
 import { useNavigate } from "react-router";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
 import type { PostMediaItem } from "@/widgets/Feed/Post/Post";
-import { authService } from "@/app/api/authService";
-import { decodeJwt } from "@/shared/lib/decodeJwt";
+import { Modal, PostPreview, ReplyInput } from "@/widgets/Feed/ReplyModal";
+import { toggleFavorite } from "@/shared/api/favoritesApi";
+import { syncFavoriteInCaches } from "@/shared/lib/favoritesCache";
 import {
   getPostAuthorHandle,
   getPostAuthorName,
   getPostCommentsCount,
   getPostCreatedAt,
   getPostLikesCount,
+  getPostViewsCount,
+  isPostFavorited,
   isPostLikedByUser,
   parsePostMedia,
 } from "@/shared/lib/postView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCurrentUserId } from "@/shared/hooks/useCurrentUserId";
+import { useSnackbar } from "@/shared/hooks/useSnackbar";
 
 const MAX_MEDIA_FILES = 4;
 const ACCEPTED_MEDIA_TYPES = [
@@ -84,20 +91,13 @@ function HomePage() {
       refetchOnWindowFocus: true,
     },
   });
+
   const updatePostMutation = usePostsControllerUpdatePost();
   const deletePostMutation = usePostsControllerDeletePost();
   const toggleLikeMutation = usePostsControllerToggleLike();
+  const createCommentMutation = useCommentsControllerCreateComment();
   const editFileInputRef = useRef<HTMLInputElement>(null);
-  const { data: myProfileData } = useUserProfilesControllerGetMyProfile();
-  const myUserId = myProfileData?.data.profile.user?.id;
-  const tokenUserId = useMemo(() => {
-    const token = authService.getToken();
-    if (!token) return undefined;
-    const payload = decodeJwt(token);
-    const parsed = Number(payload?.sub);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }, []);
-  const currentUserId = myUserId ?? tokenUserId;
+  const currentUserId = useCurrentUserId();
   const [editingPost, setEditingPost] = useState<ApiPost | null>(null);
   const [editText, setEditText] = useState("");
   const [existingMedia, setExistingMedia] = useState<PostMediaItem[]>([]);
@@ -106,17 +106,16 @@ function HomePage() {
   const [editMediaError, setEditMediaError] = useState<string | null>(null);
   const [updatingPostId, setUpdatingPostId] = useState<number | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<number | null>(null);
+  const [replyingPost, setReplyingPost] = useState<ApiPost | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [favoritingPostIds, setFavoritingPostIds] = useState<
+    Record<number, boolean>
+  >({});
   const [likingPostIds, setLikingPostIds] = useState<Record<number, boolean>>(
     {},
   );
-  const rawPostsResponse = data?.data as unknown;
-  const posts: ApiPost[] = Array.isArray(rawPostsResponse)
-    ? rawPostsResponse
-    : rawPostsResponse &&
-        typeof rawPostsResponse === "object" &&
-        Array.isArray((rawPostsResponse as { posts?: unknown }).posts)
-      ? ((rawPostsResponse as { posts: unknown[] }).posts as ApiPost[])
-      : [];
+  const { showMessage, showError, snackbarNode } = useSnackbar();
+  const posts: ApiPost[] = Array.isArray(data?.data) ? data?.data : [];
 
   const currentExistingMedia = useMemo(
     () => existingMedia.filter((item) => !removedMediaIds.includes(item.id)),
@@ -309,35 +308,15 @@ function HomePage() {
 
     // Optimistic update
     queryClient.setQueryData(queryKey, (old: any) => {
-      if (!old) return old;
-      if (Array.isArray(old)) {
-        return old.map((p: any) =>
+      if (!Array.isArray(old?.data)) return old;
+      return {
+        ...old,
+        data: old.data.map((p: any) =>
           p.id === post.id
             ? { ...p, currentUserLiked: nextLiked, likesCount: nextCount }
             : p,
-        );
-      }
-      if (old?.data && Array.isArray(old.data)) {
-        return {
-          ...old,
-          data: old.data.map((p: any) =>
-            p.id === post.id
-              ? { ...p, currentUserLiked: nextLiked, likesCount: nextCount }
-              : p,
-          ),
-        };
-      }
-      if (old?.posts && Array.isArray(old.posts)) {
-        return {
-          ...old,
-          posts: old.posts.map((p: any) =>
-            p.id === post.id
-              ? { ...p, currentUserLiked: nextLiked, likesCount: nextCount }
-              : p,
-          ),
-        };
-      }
-      return old;
+        ),
+      };
     });
 
     toggleLikeMutation.mutate(
@@ -348,58 +327,153 @@ function HomePage() {
           setLikePending(post.id, false);
         },
         onSuccess: (response) => {
-          const responseData = response?.data as
-            | { liked?: boolean; likesCount?: number }
-            | undefined;
-          if (
-            responseData?.liked !== undefined &&
-            responseData?.likesCount !== undefined
-          ) {
+          const updatedPost = (response?.data as any)?.post;
+          if (updatedPost) {
             queryClient.setQueryData(queryKey, (old: any) => {
-              if (!old) return old;
-              if (Array.isArray(old)) {
-                return old.map((p: any) =>
+              if (!Array.isArray(old?.data)) return old;
+              return {
+                ...old,
+                data: old.data.map((p: any) =>
                   p.id === post.id
                     ? {
                         ...p,
-                        currentUserLiked: responseData.liked,
-                        likesCount: responseData.likesCount,
+                        currentUserLiked: updatedPost.currentUserLiked,
+                        likesCount: updatedPost.likesCount,
                       }
                     : p,
-                );
-              }
-              if (old?.data && Array.isArray(old.data)) {
-                return {
-                  ...old,
-                  data: old.data.map((p: any) =>
-                    p.id === post.id
-                      ? {
-                          ...p,
-                          currentUserLiked: responseData.liked,
-                          likesCount: responseData.likesCount,
-                        }
-                      : p,
-                  ),
-                };
-              }
-              if (old?.posts && Array.isArray(old.posts)) {
-                return {
-                  ...old,
-                  posts: old.posts.map((p: any) =>
-                    p.id === post.id
-                      ? {
-                          ...p,
-                          currentUserLiked: responseData.liked,
-                          likesCount: responseData.likesCount,
-                        }
-                      : p,
-                  ),
-                };
-              }
-              return old;
+                ),
+              };
             });
           }
           setLikePending(post.id, false);
+        },
+      },
+    );
+  };
+
+  const setFavoritePending = (postId: number, pending: boolean) => {
+    setFavoritingPostIds((prev) => {
+      if (pending) return { ...prev, [postId]: true };
+      const next = { ...prev };
+      delete next[postId];
+      return next;
+    });
+  };
+
+  const handleFavoriteToggle = async (post: ApiPost) => {
+    if (favoritingPostIds[post.id]) return;
+
+    const currentFavorited = isPostFavorited(post);
+    const optimisticFavorited = !currentFavorited;
+    setFavoritePending(post.id, true);
+    syncFavoriteInCaches(queryClient, post.id, optimisticFavorited);
+
+    try {
+      const response = await toggleFavorite(post.id);
+      syncFavoriteInCaches(queryClient, post.id, response.favorited);
+    } catch {
+      syncFavoriteInCaches(queryClient, post.id, currentFavorited);
+      showError("Failed to update favorites. Please try again.");
+    } finally {
+      setFavoritePending(post.id, false);
+    }
+  };
+
+  const handleSharePost = async (postId: number) => {
+    const postUrl = `${window.location.origin}/post/${postId}`;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(postUrl);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = postUrl;
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+
+      showMessage("Link copied");
+    } catch {
+      showError("Failed to copy link");
+    }
+  };
+
+  const openReplyModal = (post: ApiPost) => {
+    setReplyingPost(post);
+    setReplyError(null);
+  };
+
+  const closeReplyModal = () => {
+    setReplyingPost(null);
+    setReplyError(null);
+  };
+
+  const handleReplySubmit = (value: string) => {
+    if (!replyingPost) return;
+
+    const safeValue = value.trim();
+    if (!safeValue) return;
+
+    const title =
+      safeValue.length > 60 ? `${safeValue.slice(0, 57)}...` : safeValue;
+    setReplyError(null);
+
+    createCommentMutation.mutate(
+      {
+        postId: replyingPost.id,
+        data: {
+          title,
+          comment: safeValue,
+        },
+      },
+      {
+        onSuccess: () => {
+          const feedKey = getPostsControllerFindAllPostsQueryKey();
+          queryClient.setQueryData(feedKey, (old: any) => {
+            if (!Array.isArray(old?.data)) return old;
+            return {
+              ...old,
+              data: old.data.map((post: any) =>
+                post.id === replyingPost.id
+                  ? {
+                      ...post,
+                      commentsCount:
+                        typeof post.commentsCount === "number"
+                          ? post.commentsCount + 1
+                          : 1,
+                    }
+                  : post,
+              ),
+            };
+          });
+
+          queryClient.invalidateQueries({
+            queryKey: getPostsControllerFindAllPostsQueryKey(),
+          });
+          queryClient.invalidateQueries({
+            queryKey: getPostsControllerFindPostByIdQueryKey(replyingPost.id),
+          });
+          queryClient.invalidateQueries({
+            queryKey: getCommentsControllerFindCommentsByPostIdQueryKey(
+              replyingPost.id,
+            ),
+          });
+
+          closeReplyModal();
+        },
+        onError: (error) => {
+          const message =
+            typeof (error as any)?.response?.data?.message === "string"
+              ? (error as any).response.data.message
+              : Array.isArray((error as any)?.response?.data?.message)
+                ? (error as any).response.data.message.join(", ")
+                : "Failed to add reply. Please try again.";
+          setReplyError(message);
         },
       },
     );
@@ -436,25 +510,21 @@ function HomePage() {
           {posts.map((post) => {
             const likeState = resolveLikeState(post);
 
-            console.log("=== POST DATA ===", {
-              id: post.id,
-              likesCount: post.likesCount,
-              likes_array: post.likes,
-              currentUserLiked: post.currentUserLiked,
-              computed: likeState,
-            });
-
             return (
               <FeedPost
                 key={post.id}
+                postId={post.id}
                 content={post.content}
                 authorName={getPostAuthorName(post)}
                 authorHandle={getPostAuthorHandle(post)}
                 createdAt={getPostCreatedAt(post)}
                 commentsCount={getPostCommentsCount(post)}
                 likesCount={likeState.count}
+                viewsCount={getPostViewsCount(post)}
                 liked={likeState.liked}
+                favorited={isPostFavorited(post)}
                 isLiking={Boolean(likingPostIds[post.id])}
+                isFavoriting={Boolean(favoritingPostIds[post.id])}
                 avatarUrl={resolveApiAssetUrl(post.user?.profile?.avatar)}
                 media={parsePostMedia(post)}
                 canManage={Boolean(
@@ -469,6 +539,9 @@ function HomePage() {
                 onEdit={() => handleEditPost(post)}
                 onDelete={() => handleDeletePost(post)}
                 onLikeClick={() => handleLikeToggle(post)}
+                onFavoriteClick={() => handleFavoriteToggle(post)}
+                onShareClick={() => handleSharePost(post.id)}
+                onCommentClick={() => openReplyModal(post)}
                 onPostClick={() => navigate(`/post/${post.id}`)}
                 onAuthorClick={() => {
                   if (!post.user?.id) return;
@@ -500,6 +573,41 @@ function HomePage() {
           </div>
         </div>
       </div>
+
+      <Modal isOpen={Boolean(replyingPost)} onClose={closeReplyModal}>
+        {replyingPost && (
+          <>
+            <PostPreview
+              authorName={getPostAuthorName(replyingPost)}
+              authorHandle={getPostAuthorHandle(replyingPost)}
+              content={replyingPost.content || ""}
+              avatarUrl={resolveApiAssetUrl(replyingPost.user?.profile?.avatar)}
+              media={parsePostMedia(replyingPost)}
+              onAuthorClick={() => {
+                if (!replyingPost.user?.id) return;
+                closeReplyModal();
+                if (currentUserId && replyingPost.user.id === currentUserId) {
+                  navigate("/Profile");
+                  return;
+                }
+                navigate(`/Profile/${replyingPost.user.id}`);
+              }}
+            />
+            <ReplyInput
+              onSubmit={handleReplySubmit}
+              disabled={createCommentMutation.isPending}
+              submitLabel={
+                createCommentMutation.isPending ? "Replying..." : "Reply"
+              }
+            />
+            {replyError && (
+              <p className="px-4 pb-4 text-sm text-red-500 sm:px-5">
+                {replyError}
+              </p>
+            )}
+          </>
+        )}
+      </Modal>
 
       {editingPost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
@@ -651,6 +759,7 @@ function HomePage() {
           </div>
         </div>
       )}
+      {snackbarNode}
     </div>
   );
 }

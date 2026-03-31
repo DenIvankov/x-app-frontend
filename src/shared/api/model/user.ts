@@ -8,6 +8,7 @@
 import type { Comment } from './comment';
 import type { Follower } from './follower';
 import type { Post } from './post';
+import type { PostFavorite } from './postFavorite';
 import type { PostLike } from './postLike';
 import type { RefreshToken } from './refreshToken';
 import type { UserCredential } from './userCredential';
@@ -30,6 +31,7 @@ export interface User {
   refreshTokens?: RefreshToken[];
   posts?: Post[];
   likes?: PostLike[];
+  favorites?: PostFavorite[];
   comments?: Comment[];
   followers?: Follower[];
   following?: Follower[];
