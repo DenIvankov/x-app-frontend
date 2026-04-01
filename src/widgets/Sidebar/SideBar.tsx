@@ -11,13 +11,26 @@ import {
   IconMailFilled,
   IconSearch,
   IconSearchFilled,
+  IconSettings,
+  IconSparkles,
   IconUser,
   IconUserFilled,
 } from "@tabler/icons-react";
 import { cloneElement, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import { authStore } from "../../app/store/authStore";
 import { ThemeToggle } from "../../shared/theme/ThemeToggle";
+import { PostBox } from "@/widgets/Feed";
+import {
+  getNotificationsUnreadCount,
+  NOTIFICATIONS_UNREAD_QUERY_KEY,
+} from "@/shared/api/notificationsApi";
+import {
+  getSimulationStatus,
+  SIMULATION_STATUS_QUERY_KEY,
+} from "@/shared/api/simulationApi";
+import { SimulationSettingsPanel } from "./components/SimulationSettingsPanel";
 
 type SidebarProps = Record<string, never>;
 
@@ -27,6 +40,24 @@ export default function Sidebar({}: SidebarProps) {
   const logout = authStore((s) => s.logout);
   const iconSize = 28;
   const [isMobileBarTransparent, setIsMobileBarTransparent] = useState(false);
+  const [simulationOpen, setSimulationOpen] = useState(false);
+  const [postModalOpen, setPostModalOpen] = useState(false);
+  const { data: unreadData } = useQuery({
+    queryKey: NOTIFICATIONS_UNREAD_QUERY_KEY,
+    queryFn: getNotificationsUnreadCount,
+    staleTime: 10000,
+  });
+  const unreadCount =
+    typeof unreadData?.unreadCount === "number" ? unreadData.unreadCount : 0;
+  const { data: simulationData } = useQuery({
+    queryKey: SIMULATION_STATUS_QUERY_KEY,
+    queryFn: getSimulationStatus,
+    staleTime: 5000,
+    refetchInterval: 10000,
+  });
+  const simulationEnabled = Boolean(
+    simulationData?.running || simulationData?.config?.enabled,
+  );
 
   useEffect(() => {
     let lastScrollY = window.scrollY;
@@ -82,6 +113,7 @@ export default function Sidebar({}: SidebarProps) {
       path: "/Messages",
       icon: <IconMail stroke={1.5} />,
       icon_active: <IconMailFilled />,
+      disabled: true,
     },
     {
       id: 5,
@@ -118,34 +150,72 @@ export default function Sidebar({}: SidebarProps) {
           sticky top-0 h-screen
         "
       >
-        <div
-          className="mt-1 flex h-14 w-14 items-center justify-center rounded-full p-3 hover:bg-neutral-100 cursor-pointer"
-          onClick={() => navigate("/Home")}
-        >
-          <IconBrandX stroke={1.2} className="text-current" size={34} />
+        <div className="mt-1 flex w-full items-center justify-between">
+          <button
+            type="button"
+            className="flex h-14 w-14 items-center justify-center rounded-full p-3 hover:bg-neutral-100"
+            onClick={() => navigate("/Home")}
+            aria-label="Go home"
+          >
+            <IconBrandX stroke={1.2} className="text-current" size={34} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSimulationOpen(true)}
+            className={`hidden xl:inline-flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              simulationEnabled
+                ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:border-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-500/30"
+                : "border-neutral-300 text-neutral-700 hover:bg-neutral-100 hover:text-black dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white"
+            }`}
+            aria-label="Open simulation settings"
+            title="Simulation settings"
+          >
+            <IconSparkles size={14} />
+            {simulationEnabled ? "AI Flow On" : "AI Flow Off"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSimulationOpen(true)}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border p-2 transition-colors xl:hidden ${
+              simulationEnabled
+                ? "border-green-500 bg-green-500 text-white hover:bg-green-600"
+                : "border-neutral-300 text-neutral-700 hover:bg-neutral-100 hover:text-black dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white"
+            }`}
+            aria-label="Open simulation settings"
+            title="Simulation settings"
+          >
+            <IconSettings size={16} />
+          </button>
         </div>
 
         <nav className="mt-2 flex flex-col gap-2 text-xl">
           {navBar.map((item) => (
             <div
               key={item.id}
-              className="
+              className={`
                 flex items-center gap-4
                 x-hover-row
                 rounded-full
                 px-3 py-3
-                cursor-pointer
-              "
+                ${item.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}
+              `}
               onClick={() => {
+                if (item.disabled) return;
                 navigate(item.path);
               }}
+              aria-disabled={item.disabled}
             >
-              <span>
+              <span className="relative">
                 {cloneElement(
                   isNavItemActive(item.path) ? item.icon_active : item.icon,
                   {
                     size: iconSize,
                   },
+                )}
+                {item.name === "Notifications" && unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-bold text-white">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
                 )}
               </span>
               <span
@@ -179,7 +249,11 @@ export default function Sidebar({}: SidebarProps) {
           </div>
         </nav>
 
-        <button className="x-button-post">
+        <button
+          type="button"
+          className="x-button-post"
+          onClick={() => setPostModalOpen(true)}
+        >
           <span className="hidden rounded-full xl:inline">Post</span>
           <span className="xl:hidden">+</span>
         </button>
@@ -199,21 +273,55 @@ export default function Sidebar({}: SidebarProps) {
               key={item.id}
               type="button"
               aria-label={item.name}
-              onClick={() => navigate(item.path)}
+              onClick={() => {
+                if (item.disabled) return;
+                navigate(item.path);
+              }}
+              disabled={Boolean(item.disabled)}
               className={`flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,opacity] duration-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
                 isMobileBarTransparent ? "opacity-25" : "opacity-100"
               }`}
             >
-              {cloneElement(
-                isNavItemActive(item.path) ? item.icon_active : item.icon,
-                {
-                  size: 24,
-                },
-              )}
+              <span className="relative">
+                {cloneElement(
+                  isNavItemActive(item.path) ? item.icon_active : item.icon,
+                  {
+                    size: 24,
+                  },
+                )}
+                {item.name === "Notifications" && unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-bold text-white">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </span>
             </button>
           ))}
         </div>
       </nav>
+
+      <button
+        type="button"
+        onClick={() => setSimulationOpen(true)}
+        className={`fixed bottom-16 right-3 z-50 rounded-full border p-2 shadow lg:hidden ${
+          simulationEnabled
+            ? "border-green-500 bg-green-500 text-white"
+            : "border-neutral-300 bg-white text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+        }`}
+        aria-label="Open simulation settings"
+      >
+        <IconSettings size={18} />
+      </button>
+
+      <SimulationSettingsPanel
+        open={simulationOpen}
+        onClose={() => setSimulationOpen(false)}
+      />
+      <PostBox
+        mode="modal"
+        open={postModalOpen}
+        onClose={() => setPostModalOpen(false)}
+      />
     </>
   );
 }

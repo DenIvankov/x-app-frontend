@@ -29,7 +29,7 @@ function ProfilePage() {
                   pl-6 pr-2
                 "
         >
-          <div className="sticky top-0 pt-2">
+          <div className="sticky top-0 h-screen overflow-y-auto pt-2 pr-1 no-scrollbar">
             <div className="mb-4">
               <Search />
             </div>

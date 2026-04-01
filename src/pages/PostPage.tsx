@@ -18,11 +18,17 @@ import {
   useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
 import {
+  getInteractionPostId,
+  getPostAuthorId,
   getPostAuthorHandle,
   getPostAuthorName,
   getPostCommentsCount,
+  getPostContent,
   getPostCreatedAt,
   getPostLikesCount,
+  getPostRepostedByLabel,
+  getPostRepostedById,
+  getPostRepostsCount,
   getPostViewsCount,
   isPostFavorited,
   isPostLikedByUser,
@@ -30,13 +36,13 @@ import {
   parsePostMedia,
 } from "@/shared/lib/postView";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
-import { toggleFavorite } from "@/shared/api/favoritesApi";
-import { syncFavoriteInCaches } from "@/shared/lib/favoritesCache";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useCurrentUserId } from "@/shared/hooks/useCurrentUserId";
 import { useSnackbar } from "@/shared/hooks/useSnackbar";
+import { getApiErrorMessage } from "@/shared/lib/getApiErrorMessage";
+import { useFeedInteractions } from "@/shared/hooks/useFeedInteractions";
 
 function PostPage() {
   const navigate = useNavigate();
@@ -72,8 +78,27 @@ function PostPage() {
   const [localComments, setLocalComments] = useState<PostCommentView[]>([]);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [isLiking, setIsLiking] = useState(false);
-  const [isFavoriting, setIsFavoriting] = useState(false);
   const { showMessage, showError, snackbarNode } = useSnackbar();
+  const {
+    favoritingPostIds,
+    repostingPostIds,
+    handleFavoriteToggle: toggleFavoriteOnFeed,
+    handleRepost: repostFromFeed,
+    sharePost,
+  } = useFeedInteractions({
+    queryClient,
+    showMessage,
+    showError,
+    onRepostSuccess: async () => {
+      if (!post) return;
+      await queryClient.invalidateQueries({
+        queryKey: getPostsControllerFindAllPostsQueryKey(),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: getPostsControllerFindPostByIdQueryKey(post.id),
+      });
+    },
+  });
 
   const post = (data?.data as any)?.post || data?.data;
   const commentsFromServer = useMemo(
@@ -193,61 +218,27 @@ function PostPage() {
           });
         },
         onError: (error) => {
-          const message =
-            typeof (error as any)?.response?.data?.message === "string"
-              ? (error as any).response.data.message
-              : Array.isArray((error as any)?.response?.data?.message)
-                ? (error as any).response.data.message.join(", ")
-                : "Failed to add reply. Please try again.";
-          setCommentError(message);
+          setCommentError(
+            getApiErrorMessage(error, "Failed to add reply. Please try again."),
+          );
         },
       },
     );
   };
 
   const handleFavoriteToggle = async () => {
-    if (!post || isFavoriting) return;
-
-    const currentFavorited = isPostFavorited(post);
-    const optimisticFavorited = !currentFavorited;
-    setIsFavoriting(true);
-    syncFavoriteInCaches(queryClient, post.id, optimisticFavorited);
-
-    try {
-      const response = await toggleFavorite(post.id);
-      syncFavoriteInCaches(queryClient, post.id, response.favorited);
-    } catch {
-      syncFavoriteInCaches(queryClient, post.id, currentFavorited);
-      showError("Failed to update favorites. Please try again.");
-    } finally {
-      setIsFavoriting(false);
-    }
+    if (!post) return;
+    await toggleFavoriteOnFeed(post);
   };
 
   const handleSharePost = async () => {
-    if (!post?.id) return;
+    if (!post) return;
+    await sharePost(post);
+  };
 
-    const postUrl = `${window.location.origin}/post/${post.id}`;
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(postUrl);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = postUrl;
-        textarea.style.position = "fixed";
-        textarea.style.left = "-9999px";
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-      }
-
-      showMessage("Link copied");
-    } catch {
-      showError("Failed to copy link");
-    }
+  const handleRepost = async () => {
+    if (!post) return;
+    await repostFromFeed(post);
   };
 
   return (
@@ -273,31 +264,47 @@ function PostPage() {
             <>
               <FeedPost
                 postId={post.id}
-                content={post.content}
+                content={getPostContent(post)}
                 authorName={getPostAuthorName(post)}
                 authorHandle={getPostAuthorHandle(post)}
+                repostedBy={getPostRepostedByLabel(post)}
                 createdAt={getPostCreatedAt(post)}
                 commentsCount={
                   localComments.length || getPostCommentsCount(post)
                 }
                 likesCount={effectiveLikeState.count}
+                repostsCount={getPostRepostsCount(post)}
                 viewsCount={getPostViewsCount(post)}
                 liked={effectiveLikeState.liked}
                 favorited={isPostFavorited(post)}
                 isLiking={isLiking}
-                isFavoriting={isFavoriting}
+                isFavoriting={Boolean(favoritingPostIds[post.id])}
+                isReposting={Boolean(
+                  repostingPostIds[getInteractionPostId(post)],
+                )}
                 avatarUrl={resolveApiAssetUrl(post.user?.profile?.avatar)}
                 media={parsePostMedia(post)}
                 onLikeClick={handleLikeToggle}
                 onFavoriteClick={handleFavoriteToggle}
+                onRepostClick={handleRepost}
                 onShareClick={handleSharePost}
                 onAuthorClick={() => {
-                  if (!post.user?.id) return;
-                  if (currentUserId && post.user.id === currentUserId) {
+                  const authorId = getPostAuthorId(post);
+                  if (!authorId) return;
+                  if (currentUserId && authorId === currentUserId) {
                     navigate("/Profile");
                     return;
                   }
-                  navigate(`/Profile/${post.user.id}`);
+                  navigate(`/Profile/${authorId}`);
+                }}
+                onRepostedByClick={() => {
+                  const reposterId = getPostRepostedById(post);
+                  if (!reposterId) return;
+                  if (currentUserId && reposterId === currentUserId) {
+                    navigate("/Profile");
+                    return;
+                  }
+                  navigate(`/Profile/${reposterId}`);
                 }}
               />
               <CommentComposer
@@ -324,7 +331,7 @@ function PostPage() {
           )}
         </div>
         <div className="hidden xl:block w-[350px] pl-6 pr-2">
-          <div className="sticky top-0 pt-2">
+          <div className="sticky top-0 h-screen overflow-y-auto pt-2 pr-1 no-scrollbar">
             <div className="mb-4">
               <Search />
             </div>

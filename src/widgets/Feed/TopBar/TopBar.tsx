@@ -9,6 +9,8 @@ interface TopBarProps {
   scrollOnOverflow?: boolean;
   hideOnScroll?: boolean;
   sticky?: boolean;
+  activeTabIndex?: number;
+  onTabChange?: (index: number) => void;
 }
 
 export function TopBar({
@@ -17,8 +19,11 @@ export function TopBar({
   scrollOnOverflow = false,
   hideOnScroll = true,
   sticky = true,
+  activeTabIndex,
+  onTabChange,
 }: TopBarProps) {
-  const [activeTab, setActiveTab] = useState(0);
+  const [internalActiveTab, setInternalActiveTab] = useState(0);
+  const activeTab = typeof activeTabIndex === "number" ? activeTabIndex : internalActiveTab;
   const direction = useScrollDirection({ enabled: hideOnScroll, threshold: 12 });
 
   return (
@@ -49,7 +54,13 @@ export function TopBar({
               tabs.length > 2 &&
               (index === 0 || index === tabs.length - 1)
             }
-            onClick={() => setActiveTab(index)}
+            onClick={() => {
+              if (typeof onTabChange === "function") {
+                onTabChange(index);
+                return;
+              }
+              setInternalActiveTab(index);
+            }}
           />
         ))}
         </div>

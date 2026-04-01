@@ -1,10 +1,4 @@
-import { Post, TopBar } from "@/widgets/Feed";
-import {
-  IconArrowLeft,
-  IconCalendarEvent,
-  IconLocation,
-  IconLogout,
-} from "@tabler/icons-react";
+import { ProfileOverviewSection } from "./ProfileOverviewSection";
 import { useDisclosure } from "@mantine/hooks";
 import { useEffect, useMemo, useState } from "react";
 import { EditProfileModal, type ProfileFormData } from "../EditProfileModal";
@@ -12,19 +6,37 @@ import { AvatarModal } from "../AvatarModal";
 import {
   useFollowerControllerGetFollowers,
   useFollowerControllerGetFollowing,
+  usePostsControllerDeletePost,
   useUserProfilesControllerGetMyProfile,
   useUserProfilesControllerGetProfile,
   useUserProfilesControllerCreateProfile,
+  getCommentsControllerFindCommentsByPostIdQueryKey,
+  getPostsControllerFindAllPostsQueryKey,
+  getPostsControllerFindPostsByAuthorIdQueryKey,
+  getPostsControllerFindPostByIdQueryKey,
   usePostsControllerFindPostsByAuthorId,
   getUserProfilesControllerGetMyProfileQueryKey,
 } from "@/shared/api/generated/karateAPI";
 import { decodeJwt } from "@/shared/lib/decodeJwt";
 import { authService } from "@/app/api/authService";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
 import { authStore } from "@/app/store/authStore";
 import { followUser, getIsFollowing, unfollowUser } from "@/shared/api/followApi";
+import { PostReplyModal } from "@/widgets/Feed/ReplyModal";
+import type { Post as ApiPost } from "@/shared/api/model/post";
+import {
+  getCommentedPostsByUser,
+  getLikedPostsByUser,
+  getProfileLikedPostsQueryKey,
+  getProfileRepliedPostsQueryKey,
+} from "@/shared/api/profileFeedApi";
+import { useCurrentUserId } from "@/shared/hooks/useCurrentUserId";
+import { useSnackbar } from "@/shared/hooks/useSnackbar";
+import { ProfilePostsSection } from "./ProfilePostsSection";
+import { useFeedInteractions } from "@/shared/hooks/useFeedInteractions";
+import { useFeedLikeAndReply } from "@/shared/hooks/useFeedLikeAndReply";
 
 interface ProfileHeaderProps {
   userId?: string;
@@ -47,6 +59,27 @@ export function ProfileHeader({
   const queryClient = useQueryClient();
   const [isFollowing, setIsFollowing] = useState(false);
   const [isFollowLoading, setIsFollowLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState(0);
+  const viewerUserId = useCurrentUserId();
+  const { showMessage, showError, snackbarNode } = useSnackbar();
+  const {
+    favoritingPostIds,
+    repostingPostIds,
+    handleFavoriteToggle,
+    handleRepost,
+    sharePost,
+  } = useFeedInteractions({
+    queryClient,
+    showMessage,
+    showError,
+    onRepostSuccess: async () => {
+      await invalidateProfileFeeds();
+    },
+  });
+  const deletePostMutation = usePostsControllerDeletePost();
+  const [deletingPostIds, setDeletingPostIds] = useState<
+    Record<number, boolean>
+  >({});
 
   const { data: myProfileData } = useUserProfilesControllerGetMyProfile({
     query: { enabled: true },
@@ -110,6 +143,53 @@ export function ProfileHeader({
 
     return postsCount;
   }, [authorPostsData?.data, postsCount]);
+
+  const authorPosts = useMemo(() => {
+    const payload = authorPostsData?.data as
+      | ApiPost[]
+      | { posts?: ApiPost[]; data?: ApiPost[] }
+      | undefined;
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.posts)) return payload.posts;
+    if (Array.isArray(payload?.data)) return payload.data;
+    return [];
+  }, [authorPostsData?.data]);
+
+  const authoredOriginalPosts = useMemo(
+    () =>
+      authorPosts.filter((post) => {
+        const candidate = post as ApiPost & { originalPost?: ApiPost | null };
+        return !candidate.originalPost;
+      }),
+    [authorPosts],
+  );
+
+  const repostedPosts = useMemo(
+    () =>
+      authorPosts.filter((post) => {
+        const candidate = post as ApiPost & { originalPost?: ApiPost | null };
+        return Boolean(candidate.originalPost);
+      }),
+    [authorPosts],
+  );
+
+  const { data: repliedPosts = [], isLoading: isRepliesLoading } = useQuery({
+    queryKey: hasProfileUserId
+      ? getProfileRepliedPostsQueryKey(profileUserId)
+      : ["profile-feed", "replies", "disabled"],
+    queryFn: () => getCommentedPostsByUser(profileUserId),
+    enabled: hasProfileUserId,
+    staleTime: 15000,
+  });
+
+  const { data: likedPosts = [], isLoading: isLikesLoading } = useQuery({
+    queryKey: hasProfileUserId
+      ? getProfileLikedPostsQueryKey(profileUserId)
+      : ["profile-feed", "liked", "disabled"],
+    queryFn: () => getLikedPostsByUser(profileUserId),
+    enabled: hasProfileUserId,
+    staleTime: 15000,
+  });
 
   const resolvedFollowersCount = useMemo(() => {
     const payload = followersData?.data;
@@ -276,166 +356,148 @@ export function ProfileHeader({
     }
   };
 
+  const invalidateProfileFeeds = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: getPostsControllerFindAllPostsQueryKey(),
+    });
+    if (hasProfileUserId) {
+      await queryClient.invalidateQueries({
+        queryKey: getProfileRepliedPostsQueryKey(profileUserId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: getProfileLikedPostsQueryKey(profileUserId),
+      });
+    }
+    if (Number.isFinite(profileUserId) && profileUserId > 0) {
+      await queryClient.invalidateQueries({
+        queryKey: getPostsControllerFindPostsByAuthorIdQueryKey(profileUserId),
+      });
+    }
+  };
+
+  const {
+    likingPostIds,
+    handleLikeToggle,
+    replyingPost,
+    replyError,
+    openReplyModal,
+    closeReplyModal,
+    handleReplySubmit,
+    isReplySubmitting,
+  } = useFeedLikeAndReply({
+    queryClient,
+    currentUserId: viewerUserId,
+    showError,
+    getPostByIdQueryKey: getPostsControllerFindPostByIdQueryKey,
+    getCommentsByPostIdQueryKey: getCommentsControllerFindCommentsByPostIdQueryKey,
+    onLikeSuccess: async (post) => {
+      await invalidateProfileFeeds();
+      await queryClient.invalidateQueries({
+        queryKey: getPostsControllerFindPostByIdQueryKey(post.id),
+      });
+    },
+    onReplySuccess: async () => {
+      await invalidateProfileFeeds();
+    },
+  });
+
+  const setDeletePending = (postId: number, pending: boolean) => {
+    setDeletingPostIds((prev) => {
+      if (pending) return { ...prev, [postId]: true };
+      const next = { ...prev };
+      delete next[postId];
+      return next;
+    });
+  };
+
+  const handleDeletePost = (post: ApiPost) => {
+    const confirmed = window.confirm("Delete this post?");
+    if (!confirmed) return;
+
+    setDeletePending(post.id, true);
+    deletePostMutation.mutate(
+      { id: post.id },
+      {
+        onSuccess: async () => {
+          await invalidateProfileFeeds();
+          showMessage("Post deleted");
+        },
+        onError: () => {
+          showError("Failed to delete post. Please try again.");
+        },
+        onSettled: () => {
+          setDeletePending(post.id, false);
+        },
+      },
+    );
+  };
+
+  const profileTabs = ["Posts", "Replies", "Reposts", "Likes"];
+
+  const activePosts = useMemo(() => {
+    if (activeTab === 1) return repliedPosts;
+    if (activeTab === 2) return repostedPosts;
+    if (activeTab === 3) return likedPosts;
+    return authoredOriginalPosts;
+  }, [activeTab, authoredOriginalPosts, likedPosts, repliedPosts, repostedPosts]);
+
+  const activeLoading = useMemo(() => {
+    if (activeTab === 1) return isRepliesLoading;
+    if (activeTab === 3) return isLikesLoading;
+    return false;
+  }, [activeTab, isLikesLoading, isRepliesLoading]);
+
   return (
     <section className="theme-surface">
-      <div className="sticky top-0 z-10 border-b x-divider bg-white/70 backdrop-blur-md dark:bg-neutral-900/70">
-        <div className="flex items-center justify-between px-4 py-1">
-          <div className="flex items-center gap-6 h-11">
-            <button
-              type="button"
-              className="h-9 w-9 rounded-full transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              aria-label="Back"
-              onClick={handleBackClick}
-            >
-              <IconArrowLeft size={20} stroke={2} className="mx-auto" />
-            </button>
-            <div>
-              <h1 className="text-[20px] leading-6 font-bold">{name}</h1>
-              <p className="text-[13px] leading-4 text-[#536471] dark:text-neutral-400">
-                {resolvedPostsCount} posts
-              </p>
-            </div>
-          </div>
+      <ProfileOverviewSection
+        name={name}
+        postsCount={resolvedPostsCount}
+        handle={handle}
+        bio={profile?.bio}
+        location={profile?.location}
+        joinedDate={joinedDate}
+        bannerUrl={bannerUrl}
+        avatarUrl={avatarUrl}
+        isOwnProfile={isOwnProfile}
+        isFollowing={isFollowing}
+        isFollowLoading={isFollowLoading}
+        followingCount={resolvedFollowingCount}
+        followersCount={resolvedFollowersCount}
+        activeTab={activeTab}
+        profileTabs={profileTabs}
+        onBackClick={handleBackClick}
+        onLogoutClick={handleLogoutClick}
+        onOpenAvatar={openAvatar}
+        onOpenEditProfile={open}
+        onFollowToggle={handleFollowToggle}
+        onOpenFollowing={handleOpenFollowing}
+        onOpenFollowers={handleOpenFollowers}
+        onChangeTab={setActiveTab}
+      />
 
-          <button
-            type="button"
-            className="h-9 w-9 rounded-full transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800 text-red-500"
-            aria-label="Logout"
-            onClick={handleLogoutClick}
-            title="Logout"
-          >
-            <IconLogout size={20} stroke={1.8} className="mx-auto" />
-          </button>
-        </div>
-      </div>
-
-      {bannerUrl ? (
-        <div
-          className="h-[200px] w-full bg-cover bg-center"
-          style={{ backgroundImage: `url(${bannerUrl})` }}
-        />
-      ) : (
-        <div className="h-[200px] w-full bg-[#cfd9de] dark:bg-neutral-700" />
-      )}
-
-      <div className="px-4 pb-4">
-        <div className="flex items-start justify-between">
-          {avatarUrl ? (
-            <button
-              type="button"
-              className="-mt-[68px] h-[134px] w-[134px] rounded-full border-4 border-white dark:border-neutral-900 overflow-hidden hover:opacity-90 transition-opacity cursor-pointer p-0"
-              style={{
-                backgroundImage: `url(${avatarUrl})`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-              }}
-              onClick={openAvatar}
-            />
-          ) : (
-            <div className="-mt-[68px] h-[134px] w-[134px] rounded-full border-4 border-white dark:border-neutral-900 bg-[#c21869] flex items-center justify-center">
-              <span className="text-white text-4xl font-bold">
-                {name.charAt(0).toUpperCase()}
-              </span>
-            </div>
-          )}
-
-          {isOwnProfile ? (
-            <button
-              type="button"
-              className="mt-3 h-9 rounded-full border border-[#cfd9de] px-4 text-[17px] leading-5 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800 font-semibold"
-              onClick={open}
-            >
-              Edit profile
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleFollowToggle}
-              disabled={isFollowLoading}
-              className={`mt-3 h-9 rounded-full px-4 text-[15px] font-semibold transition-colors disabled:cursor-not-allowed ${
-                isFollowing
-                  ? "border border-[#cfd9de] text-black hover:bg-neutral-100 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800"
-                  : "bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-300"
-              }`}
-            >
-              {isFollowLoading
-                ? "Loading..."
-                : isFollowing
-                  ? "Following"
-                  : "Follow"}
-            </button>
-          )}
-        </div>
-
-        <div className="mt-3">
-          <h2 className="text-[20px] leading-9 font-extrabold tracking-tight">
-            {name}
-          </h2>
-          <p className="text-md leading-6 text-gray-600 dark:text-neutral-400">
-            {handle}
-          </p>
-        </div>
-
-        {profile?.bio && (
-          <div className="mt-3 text-gray-900 dark:text-white">{profile.bio}</div>
-        )}
-
-        {(profile?.location || joinedDate) && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-gray-600 dark:text-neutral-400">
-            {profile?.location && (
-              <div className="flex items-center gap-1">
-                <IconLocation size={18} stroke={2} />
-                <span className="text-md leading-6">{profile.location}</span>
-              </div>
-            )}
-            {joinedDate && (
-              <div className="flex items-center gap-1">
-                <IconCalendarEvent size={18} stroke={2} />
-                <span className="text-md leading-6">{joinedDate}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="mt-3 flex items-center gap-5 text-md leading-6">
-          <button
-            type="button"
-            onClick={handleOpenFollowing}
-            className="hover:underline hover:underline-offset-2 hover:decoration-1"
-          >
-            <span className="font-semibold text-black dark:text-white">
-              {resolvedFollowingCount}
-            </span>{" "}
-            <span className="text-[#536471] dark:text-neutral-400">Following</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenFollowers}
-            className="hover:underline hover:underline-offset-2 hover:decoration-1"
-          >
-            <span className="font-semibold text-black dark:text-white">
-              {resolvedFollowersCount}
-            </span>{" "}
-            <span className="text-[#536471] dark:text-neutral-400">Followers</span>
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <TopBar
-          tabs={["Posts", "Replies", "Highlights", "Articles", "Media", "Likes"]}
-          stretchTabs={false}
-          scrollOnOverflow
-          hideOnScroll={false}
-        />
-      </div>
-
-      <Post />
-      <Post />
-      <Post />
-      <Post />
-      <Post />
-      <Post />
+      <ProfilePostsSection
+        activeLoading={activeLoading}
+        activePosts={activePosts}
+        viewerUserId={viewerUserId}
+        likingPostIds={likingPostIds}
+        favoritingPostIds={favoritingPostIds}
+        repostingPostIds={repostingPostIds}
+        deletingPostIds={deletingPostIds}
+        onLikeToggle={handleLikeToggle}
+        onFavoriteToggle={handleFavoriteToggle}
+        onRepost={handleRepost}
+        onReplyOpen={openReplyModal}
+        onShare={sharePost}
+        onDelete={handleDeletePost}
+        onOpenPost={(postId) => navigate(`/post/${postId}`)}
+        onOpenProfile={(userId) => {
+          if (viewerUserId && userId === viewerUserId) {
+            navigate("/Profile");
+            return;
+          }
+          navigate(`/Profile/${userId}`);
+        }}
+      />
 
       {isOwnProfile && (
         <EditProfileModal
@@ -455,6 +517,22 @@ export function ProfileHeader({
         avatarUrl={avatarUrl}
         name={name}
       />
+      <PostReplyModal
+        post={replyingPost}
+        currentUserId={viewerUserId}
+        error={replyError}
+        isSubmitting={isReplySubmitting}
+        onClose={closeReplyModal}
+        onSubmit={handleReplySubmit}
+        onOpenProfile={(userId) => {
+          if (viewerUserId && userId === viewerUserId) {
+            navigate("/Profile");
+            return;
+          }
+          navigate(`/Profile/${userId}`);
+        }}
+      />
+      {snackbarNode}
     </section>
   );
 }

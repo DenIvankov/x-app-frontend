@@ -6,6 +6,7 @@ import {
   IconBookmark,
   IconBookmarkFilled,
   IconShare3,
+  IconRepeat,
   IconUser,
   IconDots,
 } from "@tabler/icons-react";
@@ -30,6 +31,7 @@ interface PostProps {
   createdAt?: string;
   commentsCount?: number;
   likesCount?: number;
+  repostsCount?: number;
   viewsCount?: number;
   liked?: boolean;
   isLiking?: boolean;
@@ -41,13 +43,17 @@ interface PostProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onAuthorClick?: () => void;
+  onRepostedByClick?: () => void;
   onPostClick?: () => void;
   onLikeClick?: () => void;
   onCommentClick?: () => void;
   onFavoriteClick?: () => void;
+  onRepostClick?: () => void;
   onShareClick?: () => void;
   favorited?: boolean;
   isFavoriting?: boolean;
+  isReposting?: boolean;
+  repostedBy?: string;
   hideActions?: boolean;
 }
 
@@ -69,6 +75,7 @@ export function Post({
   createdAt,
   commentsCount = 0,
   likesCount = 0,
+  repostsCount = 0,
   viewsCount = 0,
   liked = false,
   isLiking = false,
@@ -80,13 +87,17 @@ export function Post({
   onEdit,
   onDelete,
   onAuthorClick,
+  onRepostedByClick,
   onPostClick,
   onLikeClick,
   onCommentClick,
   onFavoriteClick,
+  onRepostClick,
   onShareClick,
   favorited = false,
   isFavoriting = false,
+  isReposting = false,
+  repostedBy = "",
   hideActions = false,
 }: PostProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -138,6 +149,15 @@ export function Post({
       disabled: isFavoriting,
     },
     {
+      icon: IconRepeat,
+      text: String(repostsCount),
+      bg: "group-hover:bg-green-200/50",
+      textcolor: "group-hover:text-green-500",
+      iconColor: "#706f6f",
+      onClick: onRepostClick,
+      disabled: isReposting,
+    },
+    {
       icon: IconShare3,
       bg: "group-hover:bg-blue-200/50",
       onClick: onShareClick,
@@ -147,11 +167,28 @@ export function Post({
   const safeContent = typeof content === "string" ? content : "";
   const hasMedia = media.length > 0;
   const hasText = safeContent.trim().length > 0;
+  const hasManageActions = canManage && (Boolean(onEdit) || Boolean(onDelete));
   const sortedMedia = [...media].sort((a, b) => a.order - b.order);
   const timestampLabel = formatRelativeTime(createdAt);
 
   const handleAuthorClick: MouseEventHandler<HTMLButtonElement> = (event) => {
     event.stopPropagation();
+    onAuthorClick?.();
+  };
+
+  const handleRepostedByClick: MouseEventHandler<HTMLButtonElement> = (
+    event,
+  ) => {
+    event.stopPropagation();
+    onRepostedByClick?.();
+  };
+
+  const handleAvatarClick: MouseEventHandler<HTMLButtonElement> = (event) => {
+    event.stopPropagation();
+    if (repostedBy.trim().length > 0 && onRepostedByClick) {
+      onRepostedByClick();
+      return;
+    }
     onAuthorClick?.();
   };
 
@@ -178,7 +215,7 @@ export function Post({
     >
       <button
         type="button"
-        onClick={handleAuthorClick}
+        onClick={handleAvatarClick}
         className="avatar rounded-full flex items-center justify-center overflow-hidden"
       >
         {avatarUrl ? (
@@ -193,6 +230,16 @@ export function Post({
       </button>
 
       <div className="flex-1">
+        {repostedBy.trim().length > 0 && (
+          <button
+            type="button"
+            onClick={handleRepostedByClick}
+            className="mb-1 text-left text-xs text-neutral-500 hover:underline dark:text-neutral-400"
+          >
+            {repostedBy} reposted
+          </button>
+        )}
+
         <div className="flex items-start justify-between gap-2">
           <div className="flex gap-2 text-sm leading-5 text-neutral-500 dark:text-neutral-400">
             <button
@@ -213,7 +260,7 @@ export function Post({
             )}
           </div>
 
-          {canManage && (
+          {hasManageActions && (
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
@@ -228,30 +275,34 @@ export function Post({
               </button>
               {menuOpen && (
                 <div className="absolute right-0 z-10 mt-1 w-36 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-60"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setMenuOpen(false);
-                      onEdit?.();
-                    }}
-                    disabled={isUpdating || isDeleting}
-                  >
-                    {isUpdating ? "Saving..." : "Edit"}
-                  </button>
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-neutral-100 dark:text-red-400 dark:hover:bg-neutral-800 disabled:opacity-60"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setMenuOpen(false);
-                      onDelete?.();
-                    }}
-                    disabled={isUpdating || isDeleting}
-                  >
-                    {isDeleting ? "Deleting..." : "Delete"}
-                  </button>
+                  {onEdit && (
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-60"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setMenuOpen(false);
+                        onEdit();
+                      }}
+                      disabled={isUpdating || isDeleting}
+                    >
+                      {isUpdating ? "Saving..." : "Edit"}
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-neutral-100 dark:text-red-400 dark:hover:bg-neutral-800 disabled:opacity-60"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setMenuOpen(false);
+                        onDelete();
+                      }}
+                      disabled={isUpdating || isDeleting}
+                    >
+                      {isDeleting ? "Deleting..." : "Delete"}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

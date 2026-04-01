@@ -3,32 +3,49 @@ import { News, Search, Suggestions, Trends } from "@/widgets/RightPanel";
 import { Post as FeedPost, TopBar } from "@/widgets/Feed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { useState } from "react";
 import type { Post as ApiPost } from "@/shared/api/model/post";
 import {
+  getInteractionPostId,
+  getPostAuthorId,
   getPostAuthorHandle,
   getPostAuthorName,
   getPostCommentsCount,
+  getPostContent,
   getPostCreatedAt,
   getPostLikesCount,
+  getPostRepostedByLabel,
+  getPostRepostsCount,
   getPostViewsCount,
   isPostFavorited,
   parsePostMedia,
 } from "@/shared/lib/postView";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
-import { FAVORITE_POSTS_QUERY_KEY, getFavoritePosts, toggleFavorite } from "@/shared/api/favoritesApi";
-import { syncFavoriteInCaches } from "@/shared/lib/favoritesCache";
+import { FAVORITE_POSTS_QUERY_KEY, getFavoritePosts } from "@/shared/api/favoritesApi";
 import { useCurrentUserId } from "@/shared/hooks/useCurrentUserId";
 import { useSnackbar } from "@/shared/hooks/useSnackbar";
+import { useFeedInteractions } from "@/shared/hooks/useFeedInteractions";
 
 function Bookmarks() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentUserId = useCurrentUserId();
   const { showMessage, showError, snackbarNode } = useSnackbar();
-  const [favoritingPostIds, setFavoritingPostIds] = useState<
-    Record<number, boolean>
-  >({});
+  const {
+    favoritingPostIds,
+    repostingPostIds,
+    handleFavoriteToggle,
+    handleRepost,
+    shareByPostId,
+  } = useFeedInteractions({
+    queryClient,
+    showMessage,
+    showError,
+    onRepostSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: FAVORITE_POSTS_QUERY_KEY,
+      });
+    },
+  });
 
   const { data, isLoading, isError } = useQuery({
     queryKey: FAVORITE_POSTS_QUERY_KEY,
@@ -37,58 +54,6 @@ function Bookmarks() {
   });
 
   const posts = Array.isArray(data) ? (data as ApiPost[]) : [];
-
-  const setFavoritePending = (postId: number, pending: boolean) => {
-    setFavoritingPostIds((prev) => {
-      if (pending) return { ...prev, [postId]: true };
-      const next = { ...prev };
-      delete next[postId];
-      return next;
-    });
-  };
-
-  const handleFavoriteToggle = async (post: ApiPost) => {
-    if (favoritingPostIds[post.id]) return;
-
-    const currentFavorited = isPostFavorited(post);
-    const optimisticFavorited = !currentFavorited;
-    setFavoritePending(post.id, true);
-    syncFavoriteInCaches(queryClient, post.id, optimisticFavorited);
-
-    try {
-      const response = await toggleFavorite(post.id);
-      syncFavoriteInCaches(queryClient, post.id, response.favorited);
-    } catch {
-      syncFavoriteInCaches(queryClient, post.id, currentFavorited);
-      showError("Failed to update favorites. Please try again.");
-    } finally {
-      setFavoritePending(post.id, false);
-    }
-  };
-
-  const handleSharePost = async (postId: number) => {
-    const postUrl = `${window.location.origin}/post/${postId}`;
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(postUrl);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = postUrl;
-        textarea.style.position = "fixed";
-        textarea.style.left = "-9999px";
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-      }
-
-      showMessage("Link copied");
-    } catch {
-      showError("Failed to copy link");
-    }
-  };
 
   return (
     <div className="min-h-screen theme-surface flex justify-center transition-colors">
@@ -116,33 +81,38 @@ function Bookmarks() {
             <FeedPost
               key={post.id}
               postId={post.id}
-              content={post.content}
+              content={getPostContent(post)}
               authorName={getPostAuthorName(post)}
               authorHandle={getPostAuthorHandle(post)}
+              repostedBy={getPostRepostedByLabel(post)}
               createdAt={getPostCreatedAt(post)}
               commentsCount={getPostCommentsCount(post)}
               likesCount={getPostLikesCount(post)}
+              repostsCount={getPostRepostsCount(post)}
               viewsCount={getPostViewsCount(post)}
               favorited={isPostFavorited(post)}
               isFavoriting={Boolean(favoritingPostIds[post.id])}
+              isReposting={Boolean(repostingPostIds[getInteractionPostId(post)])}
               avatarUrl={resolveApiAssetUrl(post.user?.profile?.avatar)}
               media={parsePostMedia(post)}
               onFavoriteClick={() => handleFavoriteToggle(post)}
-              onShareClick={() => handleSharePost(post.id)}
-              onPostClick={() => navigate(`/post/${post.id}`)}
+              onRepostClick={() => handleRepost(post)}
+              onShareClick={() => shareByPostId(getInteractionPostId(post))}
+              onPostClick={() => navigate(`/post/${getInteractionPostId(post)}`)}
               onAuthorClick={() => {
-                if (!post.user?.id) return;
-                if (currentUserId && post.user.id === currentUserId) {
+                const authorId = getPostAuthorId(post);
+                if (!authorId) return;
+                if (currentUserId && authorId === currentUserId) {
                   navigate("/Profile");
                   return;
                 }
-                navigate(`/Profile/${post.user.id}`);
+                navigate(`/Profile/${authorId}`);
               }}
             />
           ))}
         </div>
         <div className="hidden xl:block w-[350px] pl-6 pr-2">
-          <div className="sticky top-0 pt-2">
+          <div className="sticky top-0 h-screen overflow-y-auto pt-2 pr-1 no-scrollbar">
             <div className="mb-4">
               <Search />
             </div>

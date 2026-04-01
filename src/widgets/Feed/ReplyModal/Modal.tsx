@@ -43,7 +43,7 @@ export function Modal({ isOpen, onClose, children }: ModalProps) {
       aria-modal="true"
       aria-label="Reply modal"
     >
-      <div className="x-modal-panel relative w-full max-w-[600px] overflow-hidden rounded-none bg-white shadow-2xl dark:bg-black sm:rounded-2xl">
+      <div className="x-modal-panel relative flex max-h-[90vh] w-full max-w-[600px] flex-col overflow-hidden rounded-none bg-white shadow-2xl dark:bg-black sm:rounded-2xl">
         <div className="flex items-center justify-between px-4 pb-1 pt-3 sm:px-5">
           <button
             type="button"
@@ -54,7 +54,7 @@ export function Modal({ isOpen, onClose, children }: ModalProps) {
             <IconX size={20} />
           </button>
         </div>
-        {children}
+        <div className="min-h-0 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { IconMoodSmile } from "@tabler/icons-react";
+﻿import { IconMoodSmile } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
 interface ReplyInputProps {
@@ -36,8 +36,9 @@ export function ReplyInput({
   useEffect(() => {
     const onDocumentClick = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (!emojiPickerRef.current || emojiPickerRef.current.contains(target))
+      if (!emojiPickerRef.current || emojiPickerRef.current.contains(target)) {
         return;
+      }
       setIsEmojiOpen(false);
     };
 
@@ -81,9 +82,15 @@ export function ReplyInput({
           ref={textareaRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              handleReply();
+            }
+          }}
           placeholder="Место для вашего комментария"
           disabled={disabled}
-          className="min-h-28 w-full resize-none border-none bg-transparent px-1 py-2 text-[30px] leading-9 text-black outline-none placeholder:text-xl placeholder:font-normal placeholder:leading-10 placeholder:text-neutral-500 dark:text-white dark:placeholder:text-neutral-500 sm:min-h-32 sm:text-[32px]"
+          className="min-h-24 w-full resize-none border-none bg-transparent px-1 py-2 text-[18px] leading-7 text-black outline-none placeholder:text-xl placeholder:font-normal placeholder:leading-8 placeholder:text-neutral-500 dark:text-white dark:placeholder:text-neutral-500 sm:min-h-28 sm:text-[20px]"
         />
       </div>
 

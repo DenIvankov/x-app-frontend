@@ -119,7 +119,7 @@ function ConnectionRow({
               : "bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-300"
           }`}
         >
-          {isPending ? "..." : isFollowing ? "Following" : "Follow"}
+          {isPending ? "..." : isFollowing ? "Unfollow" : "Follow"}
         </button>
       )}
     </div>
@@ -332,7 +332,7 @@ function ProfileConnectionsPage({ tab }: ProfileConnectionsPageProps) {
         </div>
 
         <div className="hidden xl:block w-[350px] pl-6 pr-2">
-          <div className="sticky top-0 pt-2">
+          <div className="sticky top-0 h-screen overflow-y-auto pt-2 pr-1 no-scrollbar">
             <div className="mb-4">
               <Search />
             </div>

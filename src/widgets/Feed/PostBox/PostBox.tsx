@@ -6,6 +6,7 @@ import {
   usePostsControllerCreatePost,
   useUserProfilesControllerGetMyProfile,
 } from "@/shared/api/generated/karateAPI";
+import { FOLLOWING_FEED_QUERY_KEY } from "@/shared/api/followingFeedApi";
 import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
 import {
   IconMoodSmile,
@@ -13,6 +14,12 @@ import {
   IconUser,
   IconX,
 } from "@tabler/icons-react";
+
+type PostBoxProps = {
+  mode?: "inline" | "modal";
+  open?: boolean;
+  onClose?: () => void;
+};
 
 const MAX_MEDIA_FILES = 4;
 const ACCEPTED_MEDIA_TYPES = [
@@ -22,6 +29,16 @@ const ACCEPTED_MEDIA_TYPES = [
   "video/mp4",
   "video/webm",
   "video/quicktime",
+];
+const ACCEPTED_MEDIA_EXTENSIONS = [
+  ".jpg",
+  ".jpeg",
+  ".jfif",
+  ".png",
+  ".webp",
+  ".mp4",
+  ".webm",
+  ".mov",
 ];
 const QUICK_EMOJIS = [
   "😀",
@@ -38,6 +55,22 @@ const QUICK_EMOJIS = [
   "🚀",
 ];
 
+const HASHTAG_REGEX = /#([\p{L}\p{N}_]+)/gu;
+
+function extractHashtags(text: string) {
+  const matches = text.matchAll(HASHTAG_REGEX);
+  const unique = new Set<string>();
+
+  for (const match of matches) {
+    const normalized = String(match[1] ?? "").trim().toLowerCase();
+    if (normalized.length > 0) {
+      unique.add(normalized);
+    }
+  }
+
+  return [...unique];
+}
+
 function createPostFormData(text: string, files: File[]) {
   const trimmed = text.trim();
   const safeContent = trimmed.length > 0 ? trimmed : " ";
@@ -48,14 +81,19 @@ function createPostFormData(text: string, files: File[]) {
         : trimmed
       : "Media post";
 
-  const formData = new FormData();
-  formData.append("title", title);
-  formData.append("content", safeContent);
-  files.forEach((file) => formData.append("media", file));
-  return formData;
+  return {
+    title,
+    content: safeContent,
+    media: files,
+  };
 }
 
-export function PostBox() {
+function hasAcceptedMediaExtension(fileName: string) {
+  const normalized = fileName.toLowerCase();
+  return ACCEPTED_MEDIA_EXTENSIONS.some((ext) => normalized.endsWith(ext));
+}
+
+export function PostBox({ mode = "inline", open = true, onClose }: PostBoxProps) {
   const [text, setText] = useState("");
   const [mediaFiles, setMediaFiles] = useState<File[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -65,12 +103,14 @@ export function PostBox() {
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const isModal = mode === "modal";
 
   const createPostMutation = usePostsControllerCreatePost();
   const trimmedText = text.trim();
   const hasMedia = mediaFiles.length > 0;
   const isDisabled =
     (trimmedText.length === 0 && !hasMedia) || createPostMutation.isPending;
+  const detectedHashtags = useMemo(() => extractHashtags(text), [text]);
 
   const { data: profileData } = useUserProfilesControllerGetMyProfile();
   const profile = profileData?.data.profile;
@@ -104,12 +144,41 @@ export function PostBox() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isModal || !open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose?.();
+      }
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isModal, onClose, open]);
+
+  const resetComposer = () => {
+    setText("");
+    setMediaFiles([]);
+    setMediaError(null);
+    setIsEmojiOpen(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
   const handleAvatarClick = () => {
     navigate("/Profile");
   };
 
   const handleCreatePost = () => {
     if (trimmedText.length === 0 && !hasMedia) return;
+    setMediaError(null);
 
     createPostMutation.mutate(
       {
@@ -117,15 +186,25 @@ export function PostBox() {
       },
       {
         onSuccess: () => {
-          setText("");
-          setMediaFiles([]);
-          setMediaError(null);
-          if (fileInputRef.current) {
-            fileInputRef.current.value = "";
+          resetComposer();
+          if (isModal) {
+            onClose?.();
           }
           queryClient.invalidateQueries({
             queryKey: getPostsControllerFindAllPostsQueryKey(),
           });
+          queryClient.invalidateQueries({
+            queryKey: FOLLOWING_FEED_QUERY_KEY,
+          });
+        },
+        onError: (error: any) => {
+          const message =
+            typeof error?.response?.data?.message === "string"
+              ? error.response.data.message
+              : Array.isArray(error?.response?.data?.message)
+                ? error.response.data.message.join(", ")
+                : "Failed to create post. Please try again.";
+          setMediaError(message);
         },
       },
     );
@@ -139,11 +218,17 @@ export function PostBox() {
     const selected = Array.from(event.target.files ?? []);
     if (selected.length === 0) return;
 
-    const invalid = selected.find(
-      (file) => !ACCEPTED_MEDIA_TYPES.includes(file.type),
-    );
+    const invalid = selected.find((file) => {
+      if (ACCEPTED_MEDIA_TYPES.includes(file.type)) {
+        return false;
+      }
+      // Some browsers provide an empty MIME type for valid files (for example .jfif).
+      return !hasAcceptedMediaExtension(file.name);
+    });
     if (invalid) {
-      setMediaError("Unsupported file type. Use jpg/png/webp/mp4/webm/mov.");
+      setMediaError(
+        "Unsupported file type. Use jpg/jpeg/jfif/png/webp/mp4/webm/mov.",
+      );
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -186,8 +271,10 @@ export function PostBox() {
     });
   };
 
-  return (
-    <div className="flex gap-3 p-4 border-b x-divider">
+  const composer = (
+    <div
+      className={`flex gap-3 p-4 ${isModal ? "" : "border-b x-divider"}`}
+    >
       <button
         type="button"
         onClick={handleAvatarClick}
@@ -207,7 +294,7 @@ export function PostBox() {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+          accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.jpg,.jpeg,.jfif,.png,.webp,.mp4,.webm,.mov"
           multiple
           className="hidden"
           onChange={handleMediaChange}
@@ -220,6 +307,19 @@ export function PostBox() {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+
+        {detectedHashtags.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {detectedHashtags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:bg-sky-900/35 dark:text-sky-300"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
 
         {mediaFiles.length > 0 && (
           <div className="mt-3 grid grid-cols-2 gap-2 overflow-hidden rounded-2xl">
@@ -306,6 +406,45 @@ export function PostBox() {
             {createPostMutation.isPending ? "Posting..." : "Post"}
           </button>
         </div>
+      </div>
+    </div>
+  );
+
+  if (!isModal) {
+    return composer;
+  }
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[90] flex items-start justify-center bg-black/45 px-3 py-4 sm:items-center"
+      onClick={() => {
+        resetComposer();
+        onClose?.();
+      }}
+    >
+      <div
+        className="w-full max-w-[620px] overflow-hidden rounded-2xl border x-divider bg-white shadow-2xl dark:bg-neutral-900"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b x-divider px-4 py-2.5">
+          <p className="text-sm font-semibold">Create post</p>
+          <button
+            type="button"
+            onClick={() => {
+              resetComposer();
+              onClose?.();
+            }}
+            className="rounded-full p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            aria-label="Close post modal"
+          >
+            <IconX size={18} />
+          </button>
+        </div>
+        <div className="max-h-[85vh] overflow-y-auto">{composer}</div>
       </div>
     </div>
   );

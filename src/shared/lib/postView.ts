@@ -4,7 +4,37 @@ import { resolveApiAssetUrl } from "@/shared/lib/resolveApiAssetUrl";
 import type { PostMediaItem } from "@/widgets/Feed/Post/Post";
 import type { PostCommentView } from "@/widgets/PostDetails";
 
+type RepostAwarePost = ApiPost & { originalPost?: ApiPost | null };
+
+function getOriginalPost(post: ApiPost): ApiPost | null {
+  const repostCandidate = (post as RepostAwarePost).originalPost;
+  if (!repostCandidate || typeof repostCandidate !== "object") {
+    return null;
+  }
+  return repostCandidate;
+}
+
+function getDisplayPost(post: ApiPost): ApiPost {
+  return getOriginalPost(post) ?? post;
+}
+
 export function getPostAuthorName(post: ApiPost) {
+  const displayPost = getDisplayPost(post);
+  const profile = displayPost.user?.profile;
+  const firstName = profile?.first_name?.trim() || "";
+  const lastName = profile?.last_name?.trim() || "";
+
+  if (firstName || lastName) {
+    return `${firstName} ${lastName}`.trim();
+  }
+
+  return displayPost.user?.name || "User";
+}
+
+export function getPostRepostedByLabel(post: ApiPost) {
+  const originalPost = getOriginalPost(post);
+  if (!originalPost) return "";
+
   const profile = post.user?.profile;
   const firstName = profile?.first_name?.trim() || "";
   const lastName = profile?.last_name?.trim() || "";
@@ -16,15 +46,48 @@ export function getPostAuthorName(post: ApiPost) {
   return post.user?.name || "User";
 }
 
+export function getPostRepostedById(post: ApiPost) {
+  const originalPost = getOriginalPost(post);
+  if (!originalPost) return undefined;
+  return post.user?.id;
+}
+
 export function getPostAuthorHandle(post: ApiPost) {
-  if (post.user?.email) {
-    return `@${post.user.email.split("@")[0]}`;
+  const displayPost = getDisplayPost(post);
+  if (displayPost.user?.email) {
+    return `@${displayPost.user.email.split("@")[0]}`;
   }
   return "@user";
 }
 
+export function getPostAuthorId(post: ApiPost) {
+  const displayPost = getDisplayPost(post);
+  return displayPost.user?.id;
+}
+
+export function getPostContent(post: ApiPost) {
+  const displayPost = getDisplayPost(post);
+  const raw = displayPost.content;
+  if (typeof raw !== "string") {
+    return "";
+  }
+
+  const normalized = raw.trim();
+  if (!normalized) {
+    return "";
+  }
+
+  const lowered = normalized.toLowerCase();
+  if (lowered === "undefined" || lowered === "null") {
+    return "";
+  }
+
+  return raw;
+}
+
 export function parsePostMedia(post: ApiPost): PostMediaItem[] {
-  const candidate = (post as ApiPost & { media?: unknown }).media;
+  const displayPost = getDisplayPost(post);
+  const candidate = (displayPost as ApiPost & { media?: unknown }).media;
   if (!Array.isArray(candidate)) return [];
 
   return candidate
@@ -76,9 +139,19 @@ export function getPostLikesCount(post: ApiPost) {
 }
 
 export function getPostViewsCount(post: ApiPost) {
-  const withViews = post as ApiPost & { viewsCount?: unknown };
+  const displayPost = getDisplayPost(post);
+  const withViews = displayPost as ApiPost & { viewsCount?: unknown };
   if (typeof withViews.viewsCount === "number") {
     return Math.max(0, Math.floor(withViews.viewsCount));
+  }
+  return 0;
+}
+
+export function getPostRepostsCount(post: ApiPost) {
+  const displayPost = getDisplayPost(post);
+  const withReposts = displayPost as ApiPost & { repostsCount?: unknown };
+  if (typeof withReposts.repostsCount === "number") {
+    return Math.max(0, Math.floor(withReposts.repostsCount));
   }
   return 0;
 }
@@ -110,6 +183,11 @@ export function isPostLikedByUser(post: ApiPost, userId?: number) {
 export function isPostFavorited(post: ApiPost) {
   const withFavorite = post as ApiPost & { currentUserFavorited?: unknown };
   return withFavorite.currentUserFavorited === true;
+}
+
+export function getInteractionPostId(post: ApiPost) {
+  const displayPost = getDisplayPost(post);
+  return displayPost.id;
 }
 
 export function parseCommentView(comment: ApiComment): PostCommentView {
